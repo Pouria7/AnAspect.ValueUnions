@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GeneratedNet11", "samples\G
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValueUnions.Generator.Tests", "tests\ValueUnions.Generator.Tests\ValueUnions.Generator.Tests.csproj", "{F2E1EC0C-368D-446B-BA2C-3D84A56245D7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GeneratedClassic", "samples\GeneratedClassic\GeneratedClassic.csproj", "{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -105,6 +107,18 @@ Global
 		{F2E1EC0C-368D-446B-BA2C-3D84A56245D7}.Release|x64.Build.0 = Release|Any CPU
 		{F2E1EC0C-368D-446B-BA2C-3D84A56245D7}.Release|x86.ActiveCfg = Release|Any CPU
 		{F2E1EC0C-368D-446B-BA2C-3D84A56245D7}.Release|x86.Build.0 = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|x64.Build.0 = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Debug|x86.Build.0 = Debug|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|x64.ActiveCfg = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|x64.Build.0 = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|x86.ActiveCfg = Release|Any CPU
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -116,5 +130,6 @@ Global
 		{11EBDB9B-B00C-4F15-A4B2-6CD05C07B03A} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{DDA5FB4A-C3DF-4FD3-90C9-7EE896735CDE} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{F2E1EC0C-368D-446B-BA2C-3D84A56245D7} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{38A798C4-C4E4-4387-8D0E-9C7AD7FBF4DF} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 	EndGlobalSection
 EndGlobal

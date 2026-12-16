@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\ValueUnions.Generator\ValueUnions.Generator.csproj" />
     <ProjectReference Include="..\..\samples\HandWritten\HandWritten.csproj" />
     <ProjectReference Include="..\..\samples\GeneratedNet11\GeneratedNet11.csproj" />
+    <ProjectReference Include="..\..\samples\GeneratedClassic\GeneratedClassic.csproj" />
   </ItemGroup>
 
   <ItemGroup>

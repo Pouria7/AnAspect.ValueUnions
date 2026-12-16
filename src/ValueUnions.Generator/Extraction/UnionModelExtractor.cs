@@ -14,6 +14,8 @@ namespace ValueUnions.Generator.Extraction
         private const string UnionAttributeMetadataName = "System.Runtime.CompilerServices.UnionAttribute";
         private const string UnsafeMetadataName = "System.Runtime.CompilerServices.Unsafe";
         private const string NotNullWhenAttributeMetadataName = "System.Diagnostics.CodeAnalysis.NotNullWhenAttribute";
+        private const string BitConverterMetadataName = "System.BitConverter";
+        private const string HashCodeMetadataName = "System.HashCode";
 
         public static UnionModel? Extract(GeneratorAttributeSyntaxContext context)
         {
@@ -79,12 +81,14 @@ namespace ValueUnions.Generator.Extraction
                     }
 
                     string tagName = AllocateTagName(usedTags, baseTag, tag);
-                    caseModel = new CaseModel(typeName, tagName, tag++, kind, underlyingKind, byteSize);
+                    string caseName = tagName.Substring(3);
+                    caseModel = new CaseModel(typeName, tagName, caseName, tag++, kind, underlyingKind, byteSize);
                 }
-                else if (TryClassifyReferenceCase(caseType, out string refTypeName, out string refBaseTag, out bool isString))
+                else if (TryClassifyReferenceCase(caseType, out string refTypeName, out string refBaseTag, out bool isString, out bool canHaveImplicitOperator))
                 {
                     string tagName = AllocateTagName(usedTags, refBaseTag, tag);
-                    caseModel = new CaseModel(refTypeName, tagName, tag++, CaseKind.Reference, CaseKind.Reference, 0, isString);
+                    string caseName = tagName.Substring(3);
+                    caseModel = new CaseModel(refTypeName, tagName, caseName, tag++, CaseKind.Reference, CaseKind.Reference, 0, isString, canHaveImplicitOperator);
                 }
                 else
                 {
@@ -100,7 +104,10 @@ namespace ValueUnions.Generator.Extraction
 
             bool isUnionMode = compilation.GetTypeByMetadataName(UnionAttributeMetadataName) is not null;
             bool hasUnsafeBitCast = HasUnsafeBitCastMethod(compilation);
+            FloatBitCastMode singleBitCastMode = DetermineFloatBitCastMode(compilation, hasUnsafeBitCast, "SingleToInt32Bits", "Int32BitsToSingle");
+            FloatBitCastMode doubleBitCastMode = DetermineFloatBitCastMode(compilation, hasUnsafeBitCast, "DoubleToInt64Bits", "Int64BitsToDouble");
             bool hasNotNullWhenAttribute = compilation.GetTypeByMetadataName(NotNullWhenAttributeMetadataName) is not null;
+            bool hasHashCodeCombine = HasHashCodeCombineMethod(compilation);
 
             string? ns = typeSymbol.ContainingNamespace is { IsGlobalNamespace: false } containingNs
                 ? containingNs.ToDisplayString()
@@ -115,8 +122,10 @@ namespace ValueUnions.Generator.Extraction
                 hintName,
                 isUnionMode,
                 payloadKind,
-                hasUnsafeBitCast,
+                singleBitCastMode,
+                doubleBitCastMode,
                 hasNotNullWhenAttribute,
+                hasHashCodeCombine,
                 new EquatableArray<CaseModel>(caseBuilder.ToImmutable()));
         }
 
@@ -136,13 +145,15 @@ namespace ValueUnions.Generator.Extraction
             ITypeSymbol caseType,
             out string typeName,
             out string baseTag,
-            out bool isString)
+            out bool isString,
+            out bool canHaveImplicitOperator)
         {
             if (caseType.TypeKind is not (TypeKind.Class or TypeKind.Interface or TypeKind.Array or TypeKind.Delegate))
             {
                 typeName = string.Empty;
                 baseTag = string.Empty;
                 isString = false;
+                canHaveImplicitOperator = false;
                 return false;
             }
 
@@ -151,6 +162,7 @@ namespace ValueUnions.Generator.Extraction
                 typeName = string.Empty;
                 baseTag = string.Empty;
                 isString = false;
+                canHaveImplicitOperator = false;
                 return false;
             }
 
@@ -160,6 +172,7 @@ namespace ValueUnions.Generator.Extraction
                 ? "string"
                 : nonNullType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             baseTag = isString ? "TagString" : "Tag" + BuildTagIdentifier(nonNullType);
+            canHaveImplicitOperator = !(nonNullType.TypeKind == TypeKind.Interface || nonNullType.SpecialType == SpecialType.System_Object);
             return true;
         }
 
@@ -418,6 +431,49 @@ namespace ValueUnions.Generator.Extraction
             }
 
             return false;
+        }
+
+        private static FloatBitCastMode DetermineFloatBitCastMode(
+            Compilation compilation,
+            bool hasUnsafeBitCast,
+            string toIntMethodName,
+            string fromIntMethodName)
+        {
+            if (hasUnsafeBitCast)
+            {
+                return FloatBitCastMode.UnsafeBitCast;
+            }
+
+            INamedTypeSymbol? bitConverter = compilation.GetTypeByMetadataName(BitConverterMetadataName);
+            if (bitConverter is not null &&
+                HasPublicStaticMethod(bitConverter, toIntMethodName) &&
+                HasPublicStaticMethod(bitConverter, fromIntMethodName))
+            {
+                return FloatBitCastMode.BitConverter;
+            }
+
+            return FloatBitCastMode.UnsafePointer;
+        }
+
+        private static bool HasPublicStaticMethod(INamedTypeSymbol type, string methodName)
+        {
+            foreach (ISymbol member in type.GetMembers(methodName))
+            {
+                if (member is IMethodSymbol method &&
+                    method.IsStatic &&
+                    method.DeclaredAccessibility == Accessibility.Public)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasHashCodeCombineMethod(Compilation compilation)
+        {
+            INamedTypeSymbol? hashCodeType = compilation.GetTypeByMetadataName(HashCodeMetadataName);
+            return hashCodeType is not null && HasPublicStaticMethod(hashCodeType, "Combine");
         }
 
         private static string GetAccessibilityKeyword(Accessibility accessibility) => accessibility switch

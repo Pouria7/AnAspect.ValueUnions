@@ -5,7 +5,7 @@ namespace ValueUnions.Generator.Emission
 {
     internal static class PayloadBitExpressions
     {
-        public static string GetWriteExpression(CaseModel c, PayloadKind payloadKind, bool hasUnsafeBitCast)
+        public static string GetWriteExpression(CaseModel c, UnionModel model)
         {
             if (c.Kind == CaseKind.Enum)
             {
@@ -25,7 +25,7 @@ namespace ValueUnions.Generator.Emission
 
             return c.Kind switch
             {
-                CaseKind.Bool => payloadKind == PayloadKind.UInt64 ? "value ? 1ul : 0ul" : "value ? 1u : 0u",
+                CaseKind.Bool => model.PayloadKind == PayloadKind.UInt64 ? "value ? 1ul : 0ul" : "value ? 1u : 0u",
                 CaseKind.Byte => "value",
                 CaseKind.SByte => "(byte)value",
                 CaseKind.Char => "value",
@@ -35,26 +35,32 @@ namespace ValueUnions.Generator.Emission
                 CaseKind.UInt32 => "value",
                 CaseKind.Int64 => "(ulong)value",
                 CaseKind.UInt64 => "value",
-                CaseKind.Single => hasUnsafeBitCast
-                    ? "global::System.Runtime.CompilerServices.Unsafe.BitCast<float, uint>(value)"
-                    : "(uint)global::System.BitConverter.SingleToInt32Bits(value)",
-                CaseKind.Double => hasUnsafeBitCast
-                    ? "global::System.Runtime.CompilerServices.Unsafe.BitCast<double, ulong>(value)"
-                    : "(ulong)global::System.BitConverter.DoubleToInt64Bits(value)",
+                CaseKind.Single => model.SingleBitCastMode switch
+                {
+                    FloatBitCastMode.UnsafeBitCast => "global::System.Runtime.CompilerServices.Unsafe.BitCast<float, uint>(value)",
+                    FloatBitCastMode.BitConverter => "(uint)global::System.BitConverter.SingleToInt32Bits(value)",
+                    _ => "FloatToUInt32(value)",
+                },
+                CaseKind.Double => model.DoubleBitCastMode switch
+                {
+                    FloatBitCastMode.UnsafeBitCast => "global::System.Runtime.CompilerServices.Unsafe.BitCast<double, ulong>(value)",
+                    FloatBitCastMode.BitConverter => "(ulong)global::System.BitConverter.DoubleToInt64Bits(value)",
+                    _ => "DoubleToUInt64(value)",
+                },
                 CaseKind.Half => "global::System.Runtime.CompilerServices.Unsafe.BitCast<global::System.Half, ushort>(value)",
                 _ => "value",
             };
         }
 
-        public static string GetReadExpression(CaseModel c, string bitsExpr, PayloadKind payloadKind, bool hasUnsafeBitCast)
+        public static string GetReadExpression(CaseModel c, string bitsExpr, UnionModel model)
         {
             if (c.Kind == CaseKind.Enum)
             {
-                string underlyingRead = GetPrimitiveReadExpression(c.UnderlyingKind, bitsExpr, payloadKind, hasUnsafeBitCast);
+                string underlyingRead = GetPrimitiveReadExpression(c.UnderlyingKind, bitsExpr, model);
                 return $"({c.TypeName}){underlyingRead}";
             }
 
-            return GetPrimitiveReadExpression(c.Kind, bitsExpr, payloadKind, hasUnsafeBitCast);
+            return GetPrimitiveReadExpression(c.Kind, bitsExpr, model);
         }
 
         public static bool NeedsParenthesesForMemberAccess(string expr)
@@ -65,7 +71,9 @@ namespace ValueUnions.Generator.Emission
             }
 
             if (expr.StartsWith("global::System.Runtime.CompilerServices.Unsafe.BitCast", StringComparison.Ordinal) ||
-                expr.StartsWith("global::System.BitConverter.", StringComparison.Ordinal))
+                expr.StartsWith("global::System.BitConverter.", StringComparison.Ordinal) ||
+                expr.StartsWith("UInt32ToFloat(", StringComparison.Ordinal) ||
+                expr.StartsWith("UInt64ToDouble(", StringComparison.Ordinal))
             {
                 return false;
             }
@@ -73,11 +81,7 @@ namespace ValueUnions.Generator.Emission
             return true;
         }
 
-        private static string GetPrimitiveReadExpression(
-            CaseKind kind,
-            string bitsExpr,
-            PayloadKind payloadKind,
-            bool hasUnsafeBitCast)
+        private static string GetPrimitiveReadExpression(CaseKind kind, string bitsExpr, UnionModel model)
         {
             switch (kind)
             {
@@ -96,22 +100,28 @@ namespace ValueUnions.Generator.Emission
                 case CaseKind.Int32:
                     return $"(int){bitsExpr}";
                 case CaseKind.UInt32:
-                    return payloadKind == PayloadKind.UInt32 ? bitsExpr : $"(uint){bitsExpr}";
+                    return model.PayloadKind == PayloadKind.UInt32 ? bitsExpr : $"(uint){bitsExpr}";
                 case CaseKind.Int64:
                     return $"(long){bitsExpr}";
                 case CaseKind.UInt64:
                     return bitsExpr;
                 case CaseKind.Single:
                 {
-                    string uintExpr = payloadKind == PayloadKind.UInt32 ? bitsExpr : $"(uint){bitsExpr}";
-                    return hasUnsafeBitCast
-                        ? $"global::System.Runtime.CompilerServices.Unsafe.BitCast<uint, float>({uintExpr})"
-                        : $"global::System.BitConverter.Int32BitsToSingle((int){uintExpr})";
+                    string uintExpr = model.PayloadKind == PayloadKind.UInt32 ? bitsExpr : $"(uint){bitsExpr}";
+                    return model.SingleBitCastMode switch
+                    {
+                        FloatBitCastMode.UnsafeBitCast => $"global::System.Runtime.CompilerServices.Unsafe.BitCast<uint, float>({uintExpr})",
+                        FloatBitCastMode.BitConverter => $"global::System.BitConverter.Int32BitsToSingle((int){uintExpr})",
+                        _ => $"UInt32ToFloat({uintExpr})",
+                    };
                 }
                 case CaseKind.Double:
-                    return hasUnsafeBitCast
-                        ? $"global::System.Runtime.CompilerServices.Unsafe.BitCast<ulong, double>({bitsExpr})"
-                        : $"global::System.BitConverter.Int64BitsToDouble((long){bitsExpr})";
+                    return model.DoubleBitCastMode switch
+                    {
+                        FloatBitCastMode.UnsafeBitCast => $"global::System.Runtime.CompilerServices.Unsafe.BitCast<ulong, double>({bitsExpr})",
+                        FloatBitCastMode.BitConverter => $"global::System.BitConverter.Int64BitsToDouble((long){bitsExpr})",
+                        _ => $"UInt64ToDouble({bitsExpr})",
+                    };
                 case CaseKind.Half:
                     return $"global::System.Runtime.CompilerServices.Unsafe.BitCast<ushort, global::System.Half>((ushort){bitsExpr})";
                 default:

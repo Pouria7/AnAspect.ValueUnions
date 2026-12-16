@@ -25,6 +25,24 @@ internal static class SnapshotHelper
         return driver.GetRunResult();
     }
 
+    public static GeneratorDriverRunResult RunClassicGenerator(string source, LanguageVersion languageVersion = LanguageVersion.CSharp9)
+    {
+        SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(languageVersion));
+        CSharpCompilation compilation = CreateClassicCompilation(new[] { syntaxTree });
+
+        var generator = new ValueUnionGenerator();
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: new[] { generator.AsSourceGenerator() },
+            parseOptions: new CSharpParseOptions(languageVersion));
+
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation outputCompilation, out ImmutableArray<Diagnostic> diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(outputCompilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning));
+
+        return driver.GetRunResult();
+    }
+
     public static CSharpCompilation CreateCompilation(IEnumerable<SyntaxTree> syntaxTrees, LanguageVersion languageVersion = LanguageVersion.Preview)
     {
         string? tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
@@ -40,6 +58,34 @@ internal static class SnapshotHelper
             syntaxTrees: syntaxTrees,
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    }
+
+    public static CSharpCompilation CreateClassicCompilation(IEnumerable<SyntaxTree> syntaxTrees)
+    {
+        string netstandardPath = ResolveNetStandard21ReferencePath();
+
+        return CSharpCompilation.Create(
+            assemblyName: "GeneratorClassicTestAssembly",
+            syntaxTrees: syntaxTrees,
+            references: new MetadataReference[] { MetadataReference.CreateFromFile(netstandardPath) },
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    }
+
+    private static string ResolveNetStandard21ReferencePath()
+    {
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string packsRoot = Path.Combine(programFiles, "dotnet", "packs", "NETStandard.Library.Ref");
+        if (Directory.Exists(packsRoot))
+        {
+            string? found = Directory.GetFiles(packsRoot, "netstandard.dll", SearchOption.AllDirectories)
+                .FirstOrDefault(p => p.Contains("netstandard2.1", StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        throw new FileNotFoundException("Could not locate netstandard2.1 reference assembly under NETStandard.Library.Ref.");
     }
 
     public static void AssertMatchesApproved(string actualSource, string approvedFileName)

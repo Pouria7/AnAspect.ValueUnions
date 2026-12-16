@@ -116,4 +116,25 @@ public class GeneratorSnapshotTests
 
         SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "StringOrUri.Net11.approved.cs");
     }
+
+    [Fact]
+    public void NumericValue_Classic_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace Sample
+            {
+                [ValueUnion(typeof(int), typeof(bool), typeof(float))]
+                public readonly partial struct NumericValue
+                {
+                }
+            }
+            """;
+
+        var result = SnapshotHelper.RunClassicGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.NumericValue.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "NumericValue.Classic.approved.cs");
+    }
 }

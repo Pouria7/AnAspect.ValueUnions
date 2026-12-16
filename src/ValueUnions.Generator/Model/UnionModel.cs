@@ -9,6 +9,13 @@ namespace ValueUnions.Generator.Model
         UInt64 = 2,
     }
 
+    internal enum FloatBitCastMode
+    {
+        UnsafeBitCast = 0,
+        BitConverter = 1,
+        UnsafePointer = 2,
+    }
+
     internal enum CaseKind
     {
         Bool = 0,
@@ -37,8 +44,10 @@ namespace ValueUnions.Generator.Model
             string hintName,
             bool isUnionMode,
             PayloadKind payloadKind,
-            bool hasUnsafeBitCast,
+            FloatBitCastMode singleBitCastMode,
+            FloatBitCastMode doubleBitCastMode,
             bool hasNotNullWhenAttribute,
+            bool hasHashCodeCombine,
             EquatableArray<CaseModel> cases)
         {
             Namespace = @namespace;
@@ -47,8 +56,10 @@ namespace ValueUnions.Generator.Model
             HintName = hintName;
             IsUnionMode = isUnionMode;
             PayloadKind = payloadKind;
-            HasUnsafeBitCast = hasUnsafeBitCast;
+            SingleBitCastMode = singleBitCastMode;
+            DoubleBitCastMode = doubleBitCastMode;
             HasNotNullWhenAttribute = hasNotNullWhenAttribute;
+            HasHashCodeCombine = hasHashCodeCombine;
             Cases = cases;
         }
 
@@ -58,8 +69,10 @@ namespace ValueUnions.Generator.Model
         public string HintName { get; }
         public bool IsUnionMode { get; }
         public PayloadKind PayloadKind { get; }
-        public bool HasUnsafeBitCast { get; }
+        public FloatBitCastMode SingleBitCastMode { get; }
+        public FloatBitCastMode DoubleBitCastMode { get; }
         public bool HasNotNullWhenAttribute { get; }
+        public bool HasHashCodeCombine { get; }
         public EquatableArray<CaseModel> Cases { get; }
 
         public bool HasFloatingPointCase
@@ -94,6 +107,48 @@ namespace ValueUnions.Generator.Model
             }
         }
 
+        public bool NeedsSingleUnsafePointerHelper
+        {
+            get
+            {
+                if (SingleBitCastMode != FloatBitCastMode.UnsafePointer)
+                {
+                    return false;
+                }
+
+                foreach (CaseModel c in Cases)
+                {
+                    if (c.Kind == CaseKind.Single)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public bool NeedsDoubleUnsafePointerHelper
+        {
+            get
+            {
+                if (DoubleBitCastMode != FloatBitCastMode.UnsafePointer)
+                {
+                    return false;
+                }
+
+                foreach (CaseModel c in Cases)
+                {
+                    if (c.Kind == CaseKind.Double)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         public bool Equals(UnionModel? other)
         {
             if (other is null)
@@ -112,8 +167,10 @@ namespace ValueUnions.Generator.Model
                 && StringComparer.Ordinal.Equals(HintName, other.HintName)
                 && IsUnionMode == other.IsUnionMode
                 && PayloadKind == other.PayloadKind
-                && HasUnsafeBitCast == other.HasUnsafeBitCast
+                && SingleBitCastMode == other.SingleBitCastMode
+                && DoubleBitCastMode == other.DoubleBitCastMode
                 && HasNotNullWhenAttribute == other.HasNotNullWhenAttribute
+                && HasHashCodeCombine == other.HasHashCodeCombine
                 && Cases.Equals(other.Cases);
         }
 
@@ -130,8 +187,10 @@ namespace ValueUnions.Generator.Model
                 hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(HintName);
                 hash = (hash * 31) + (IsUnionMode ? 1 : 0);
                 hash = (hash * 31) + (int)PayloadKind;
-                hash = (hash * 31) + (HasUnsafeBitCast ? 1 : 0);
+                hash = (hash * 31) + (int)SingleBitCastMode;
+                hash = (hash * 31) + (int)DoubleBitCastMode;
                 hash = (hash * 31) + (HasNotNullWhenAttribute ? 1 : 0);
+                hash = (hash * 31) + (HasHashCodeCombine ? 1 : 0);
                 hash = (hash * 31) + Cases.GetHashCode();
                 return hash;
             }
@@ -143,28 +202,34 @@ namespace ValueUnions.Generator.Model
         public CaseModel(
             string typeName,
             string tagName,
+            string caseName,
             byte tagValue,
             CaseKind kind,
             CaseKind underlyingKind,
             int byteSize,
-            bool isString = false)
+            bool isString = false,
+            bool canHaveImplicitOperator = true)
         {
             TypeName = typeName;
             TagName = tagName;
+            CaseName = caseName;
             TagValue = tagValue;
             Kind = kind;
             UnderlyingKind = underlyingKind;
             ByteSize = byteSize;
             IsString = isString;
+            CanHaveImplicitOperator = canHaveImplicitOperator;
         }
 
         public string TypeName { get; }
         public string TagName { get; }
+        public string CaseName { get; }
         public byte TagValue { get; }
         public CaseKind Kind { get; }
         public CaseKind UnderlyingKind { get; }
         public int ByteSize { get; }
         public bool IsString { get; }
+        public bool CanHaveImplicitOperator { get; }
 
         public bool IsReference => Kind == CaseKind.Reference;
         public bool IsFloatingPoint => Kind is CaseKind.Single or CaseKind.Double or CaseKind.Half;
@@ -183,11 +248,13 @@ namespace ValueUnions.Generator.Model
 
             return StringComparer.Ordinal.Equals(TypeName, other.TypeName)
                 && StringComparer.Ordinal.Equals(TagName, other.TagName)
+                && StringComparer.Ordinal.Equals(CaseName, other.CaseName)
                 && TagValue == other.TagValue
                 && Kind == other.Kind
                 && UnderlyingKind == other.UnderlyingKind
                 && ByteSize == other.ByteSize
-                && IsString == other.IsString;
+                && IsString == other.IsString
+                && CanHaveImplicitOperator == other.CanHaveImplicitOperator;
         }
 
         public override bool Equals(object? obj) => Equals(obj as CaseModel);
@@ -199,11 +266,13 @@ namespace ValueUnions.Generator.Model
                 int hash = 17;
                 hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeName);
                 hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TagName);
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(CaseName);
                 hash = (hash * 31) + TagValue;
                 hash = (hash * 31) + (int)Kind;
                 hash = (hash * 31) + (int)UnderlyingKind;
                 hash = (hash * 31) + ByteSize;
                 hash = (hash * 31) + (IsString ? 1 : 0);
+                hash = (hash * 31) + (CanHaveImplicitOperator ? 1 : 0);
                 return hash;
             }
         }

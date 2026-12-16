@@ -92,7 +92,7 @@ namespace Sample
             return _tag switch
             {
                 TagString => string.Equals((string?)_ref, (string?)other._ref, global::System.StringComparison.Ordinal),
-                TagUri => global::System.Collections.Generic.EqualityComparer<global::System.Uri>.Default.Equals((global::System.Uri?)_ref, (global::System.Uri?)other._ref),
+                TagUri => global::System.Collections.Generic.EqualityComparer<global::System.Uri>.Default.Equals((global::System.Uri)_ref!, (global::System.Uri)other._ref!),
                 _ => true,
             };
         }
