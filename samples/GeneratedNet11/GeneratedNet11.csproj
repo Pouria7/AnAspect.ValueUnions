@@ -4,6 +4,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- StringOrUri intentionally demonstrates all-reference-case code generation (VU004) -->
+    <NoWarn>$(NoWarn);VU004</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

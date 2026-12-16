@@ -9,20 +9,30 @@ internal static class SnapshotHelper
 {
     public static GeneratorDriverRunResult RunGenerator(string source, LanguageVersion languageVersion = LanguageVersion.Preview)
     {
+        var (runResult, generatorDiagnostics, compilationDiagnostics) = RunGeneratorWithDiagnostics(source, languageVersion: languageVersion);
+
+        Assert.Empty(generatorDiagnostics);
+        Assert.Empty(compilationDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        return runResult;
+    }
+
+    public static (GeneratorDriverRunResult RunResult, ImmutableArray<Diagnostic> GeneratorDiagnostics, ImmutableArray<Diagnostic> CompilationDiagnostics)
+        RunGeneratorWithDiagnostics(
+            string source,
+            bool allowUnsafe = false,
+            LanguageVersion languageVersion = LanguageVersion.Preview)
+    {
         SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(languageVersion));
-        CSharpCompilation compilation = CreateCompilation(new[] { syntaxTree }, languageVersion);
+        CSharpCompilation compilation = CreateCompilation(new[] { syntaxTree }, allowUnsafe);
 
         var generator = new ValueUnionGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: new[] { generator.AsSourceGenerator() },
             parseOptions: new CSharpParseOptions(languageVersion));
 
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation outputCompilation, out ImmutableArray<Diagnostic> diagnostics);
-
-        Assert.Empty(diagnostics);
-        Assert.Empty(outputCompilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-
-        return driver.GetRunResult();
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation outputCompilation, out ImmutableArray<Diagnostic> generatorDiagnostics);
+        return (driver.GetRunResult(), generatorDiagnostics, outputCompilation.GetDiagnostics());
     }
 
     public static GeneratorDriverRunResult RunClassicGenerator(string source, LanguageVersion languageVersion = LanguageVersion.CSharp9)
@@ -43,7 +53,7 @@ internal static class SnapshotHelper
         return driver.GetRunResult();
     }
 
-    public static CSharpCompilation CreateCompilation(IEnumerable<SyntaxTree> syntaxTrees, LanguageVersion languageVersion = LanguageVersion.Preview)
+    public static CSharpCompilation CreateCompilation(IEnumerable<SyntaxTree> syntaxTrees, bool allowUnsafe = false)
     {
         string? tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
         Assert.False(string.IsNullOrWhiteSpace(tpa));
@@ -57,7 +67,10 @@ internal static class SnapshotHelper
             assemblyName: "GeneratorTestAssembly",
             syntaxTrees: syntaxTrees,
             references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: allowUnsafe,
+                nullableContextOptions: NullableContextOptions.Enable));
     }
 
     public static CSharpCompilation CreateClassicCompilation(IEnumerable<SyntaxTree> syntaxTrees)

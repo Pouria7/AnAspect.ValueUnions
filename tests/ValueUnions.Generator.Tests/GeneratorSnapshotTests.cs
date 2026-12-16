@@ -111,7 +111,10 @@ public class GeneratorSnapshotTests
             public readonly partial struct StringOrUri;
             """;
 
-        var result = SnapshotHelper.RunGenerator(source);
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal("VU004", warning.Id);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
         var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.StringOrUri.g.cs", StringComparison.Ordinal));
 
         SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "StringOrUri.Net11.approved.cs");

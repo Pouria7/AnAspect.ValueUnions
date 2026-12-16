@@ -7,6 +7,7 @@ public interface INamed
     string Name { get; }
 }
 
+// Intentionally exercises all-reference-case code generation; VU004 is suppressed at project level.
 [ValueUnion(typeof(string), typeof(Uri))]
 public readonly partial struct StringOrUri;
 

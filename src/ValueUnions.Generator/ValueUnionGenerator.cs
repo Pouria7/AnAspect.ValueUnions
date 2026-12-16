@@ -18,16 +18,27 @@ namespace ValueUnions.Generator
                 ctx.AddSource(AttributeTemplate.HintName, SourceText.From(AttributeTemplate.Source, Encoding.UTF8));
             });
 
-            IncrementalValuesProvider<UnionModel?> models = context.SyntaxProvider
+            IncrementalValuesProvider<ExtractionResult> results = context.SyntaxProvider
                 .ForAttributeWithMetadataName(
                     AttributeTemplate.MetadataName,
-                    predicate: static (node, _) => node is StructDeclarationSyntax,
+                    predicate: static (node, _) => node is TypeDeclarationSyntax,
                     transform: static (ctx, _) => UnionModelExtractor.Extract(ctx))
                 .WithTrackingName("ExtractUnionModel");
 
             context.RegisterSourceOutput(
-                models.Where(static m => m is not null),
-                static (spc, model) => UnionSourceEmitter.Emit(spc, model!));
+                results,
+                static (spc, result) =>
+                {
+                    foreach (DiagnosticInfo diagnostic in result.Diagnostics)
+                    {
+                        spc.ReportDiagnostic(diagnostic.ToDiagnostic());
+                    }
+
+                    if (result.Model is not null)
+                    {
+                        UnionSourceEmitter.Emit(spc, result.Model);
+                    }
+                });
         }
     }
 }

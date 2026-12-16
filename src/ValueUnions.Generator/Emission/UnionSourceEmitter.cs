@@ -246,9 +246,13 @@ namespace ValueUnions.Generator.Emission
                 sb.Append(bodyIndent).AppendLine("    };");
                 sb.Append(bodyIndent).AppendLine("}");
             }
-            else
+            else if (model.PayloadKind != PayloadKind.None)
             {
                 sb.Append(bodyIndent).Append("public bool Equals(").Append(model.Name).AppendLine(" other) => _tag == other._tag && _bits == other._bits;");
+            }
+            else
+            {
+                sb.Append(bodyIndent).Append("public bool Equals(").Append(model.Name).AppendLine(" other) => _tag == other._tag;");
             }
 
             sb.AppendLine();
@@ -287,9 +291,13 @@ namespace ValueUnions.Generator.Emission
                     sb.Append(bodyIndent).AppendLine(defaultArm);
                     sb.Append(bodyIndent).AppendLine("};");
                 }
-                else
+                else if (model.PayloadKind != PayloadKind.None)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag == TagEmpty ? 0 : global::System.HashCode.Combine(_tag, _bits);");
+                }
+                else
+                {
+                    sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => 0;");
                 }
             }
             else
@@ -322,9 +330,13 @@ namespace ValueUnions.Generator.Emission
                     sb.Append(bodyIndent).AppendLine(defaultArm);
                     sb.Append(bodyIndent).AppendLine("};");
                 }
-                else
+                else if (model.PayloadKind != PayloadKind.None)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag == TagEmpty ? 0 : unchecked((_tag * 397) ^ _bits.GetHashCode());");
+                }
+                else
+                {
+                    sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => 0;");
                 }
             }
 
