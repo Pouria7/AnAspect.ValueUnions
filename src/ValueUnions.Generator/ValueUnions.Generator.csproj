@@ -7,8 +7,27 @@
     <Nullable>enable</Nullable>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
+    <IsPackable>true</IsPackable>
     <DevelopmentDependency>true</DevelopmentDependency>
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <Deterministic>true</Deterministic>
+
+    <PackageId>AnAspect.ValueUnions</PackageId>
+    <Version>0.1.0</Version>
+    <Title>AnAspect.ValueUnions</Title>
+    <Authors>Pouria7</Authors>
+    <Company>AnAspect</Company>
+    <Copyright>Copyright (c) 2026 AnAspect.ValueUnions Contributors (Pouria7)</Copyright>
+    <Description>Experimental (v0.1) zero-dependency Roslyn incremental source generator for allocation-free custom union structs. Emits C# 15 / .NET 11 [Union] + non-boxing TryGetValue pattern in Union mode, and C# 9 / netstandard2.1 / Unity-compatible implicit operators, Is*, TryGet*, and Match helpers in Classic mode.</Description>
+    <PackageTags>union;discriminated-union;value-union;source-generator;roslyn;csharp15;dotnet11;zero-allocation;unmanaged;unity;netstandard21</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Pouria7/AnAspect.ValueUnions</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Pouria7/AnAspect.ValueUnions</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>Experimental v0.1.0 release: Roslyn IIncrementalGenerator supporting primitives, bool, char, Half, enums, and reference cases in both C# 15/.NET 11 Union mode and C# 9/netstandard2.1 Classic mode, plus VU001-VU005 diagnostics.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,6 +38,12 @@
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="NUGET_README.md" Pack="true" PackagePath="README.md" />
+    <None Include="..\..\assets\icons\icon.png" Pack="true" PackagePath="icon.png" Visible="false" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,13 @@
-# AnAspect.ValueUnions — Allocation-Free Custom Union Types for C# 15 / .NET 11 (and Classic C# 9 / Unity)
+# AnAspect.ValueUnions
+<p align="left">
+  <img src="assets/icons/Fullsize.png" alt="AnAspect.ValueUnions" width="180" />
+</p>
+
+**Allocation-free custom union types for C# 15 / .NET 11 (and Classic C# 9 / Unity)**
+
+[![NuGet](https://img.shields.io/nuget/v/AnAspect.ValueUnions.svg)](https://www.nuget.org/packages/AnAspect.ValueUnions)
+
+> **Experimental (`v0.1.0`):** This project is currently experimental (`v0.1.0`) while the `v0.x` feature set settles—custom structs, generics, and Burst-friendly mode are not yet implemented.
 
 A Roslyn incremental source generator (`IIncrementalGenerator`) and verified research repository for allocation-free discriminated union structs: native C# 15 `[Union]` / `IUnion` with zero-box pattern matching on `.NET 11`, and automatic Classic mode (`netstandard2.1` / C# 9 / Unity) with `implicit` operators, `Is*`, `TryGet*`, and `Match`.
 
@@ -10,7 +19,13 @@ A Roslyn incremental source generator (`IIncrementalGenerator`) and verified res
 
 ## Quick Start: How to Use
 
-Annotate a top-level, non-generic `readonly partial struct` with `[ValueUnion(...)]`:
+Install the source generator from [NuGet](https://www.nuget.org/packages/AnAspect.ValueUnions):
+
+```powershell
+dotnet add package AnAspect.ValueUnions
+```
+
+Then annotate a top-level, non-generic `readonly partial struct` with `[ValueUnion(...)]`:
 
 ```csharp
 using AnAspect.ValueUnions;
@@ -327,7 +342,6 @@ Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds tar
 - Burst-friendly mode (omitting `EqualityComparer<T>.Default` / `HashCode.Combine` in unmanaged-only unions)
 - `LayoutKind.Explicit` / `[StructLayout]` packing
 - `System.Text.Json` converters
-- NuGet packaging (`dotnet pack` / README NuGet install instructions)
 
 ---
 
@@ -336,6 +350,9 @@ Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds tar
 ```powershell
 # Build solution (warnings treated as errors)
 dotnet build AnAspect.ValueUnions.sln -c Release
+
+# Pack NuGet package (outputs src/ValueUnions.Generator/bin/Release/AnAspect.ValueUnions.0.1.0.nupkg)
+dotnet pack src/ValueUnions.Generator/ValueUnions.Generator.csproj -c Release
 
 # Run xUnit test suite (Debug and Release)
 dotnet test AnAspect.ValueUnions.sln -c Debug
