@@ -1,0 +1,183 @@
+using System;
+
+namespace ValueUnions.Generator
+{
+    internal enum PayloadKind
+    {
+        None = 0,
+        UInt32 = 1,
+        UInt64 = 2,
+    }
+
+    internal enum CaseKind
+    {
+        Bool = 0,
+        Byte = 1,
+        SByte = 2,
+        Char = 3,
+        Int16 = 4,
+        UInt16 = 5,
+        Int32 = 6,
+        UInt32 = 7,
+        Int64 = 8,
+        UInt64 = 9,
+        Single = 10,
+        Double = 11,
+        Half = 12,
+        Enum = 13,
+    }
+
+    internal sealed class UnionModel : IEquatable<UnionModel>
+    {
+        public UnionModel(
+            string? @namespace,
+            string accessibility,
+            string name,
+            string hintName,
+            bool isUnionMode,
+            PayloadKind payloadKind,
+            bool hasUnsafeBitCast,
+            EquatableArray<CaseModel> cases)
+        {
+            Namespace = @namespace;
+            Accessibility = accessibility;
+            Name = name;
+            HintName = hintName;
+            IsUnionMode = isUnionMode;
+            PayloadKind = payloadKind;
+            HasUnsafeBitCast = hasUnsafeBitCast;
+            Cases = cases;
+        }
+
+        public string? Namespace { get; }
+        public string Accessibility { get; }
+        public string Name { get; }
+        public string HintName { get; }
+        public bool IsUnionMode { get; }
+        public PayloadKind PayloadKind { get; }
+        public bool HasUnsafeBitCast { get; }
+        public EquatableArray<CaseModel> Cases { get; }
+
+        public bool HasFloatingPointCase
+        {
+            get
+            {
+                foreach (CaseModel c in Cases)
+                {
+                    if (c.IsFloatingPoint)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public bool Equals(UnionModel? other)
+        {
+            if (other is null)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
+            return StringComparer.Ordinal.Equals(Namespace, other.Namespace)
+                && StringComparer.Ordinal.Equals(Accessibility, other.Accessibility)
+                && StringComparer.Ordinal.Equals(Name, other.Name)
+                && StringComparer.Ordinal.Equals(HintName, other.HintName)
+                && IsUnionMode == other.IsUnionMode
+                && PayloadKind == other.PayloadKind
+                && HasUnsafeBitCast == other.HasUnsafeBitCast
+                && Cases.Equals(other.Cases);
+        }
+
+        public override bool Equals(object? obj) => Equals(obj as UnionModel);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = 17;
+                hash = (hash * 31) + (Namespace is null ? 0 : StringComparer.Ordinal.GetHashCode(Namespace));
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Accessibility);
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Name);
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(HintName);
+                hash = (hash * 31) + (IsUnionMode ? 1 : 0);
+                hash = (hash * 31) + (int)PayloadKind;
+                hash = (hash * 31) + (HasUnsafeBitCast ? 1 : 0);
+                hash = (hash * 31) + Cases.GetHashCode();
+                return hash;
+            }
+        }
+    }
+
+    internal sealed class CaseModel : IEquatable<CaseModel>
+    {
+        public CaseModel(
+            string typeName,
+            string tagName,
+            byte tagValue,
+            CaseKind kind,
+            CaseKind underlyingKind,
+            int byteSize)
+        {
+            TypeName = typeName;
+            TagName = tagName;
+            TagValue = tagValue;
+            Kind = kind;
+            UnderlyingKind = underlyingKind;
+            ByteSize = byteSize;
+        }
+
+        public string TypeName { get; }
+        public string TagName { get; }
+        public byte TagValue { get; }
+        public CaseKind Kind { get; }
+        public CaseKind UnderlyingKind { get; }
+        public int ByteSize { get; }
+
+        public bool IsFloatingPoint => Kind is CaseKind.Single or CaseKind.Double or CaseKind.Half;
+
+        public bool Equals(CaseModel? other)
+        {
+            if (other is null)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
+            return StringComparer.Ordinal.Equals(TypeName, other.TypeName)
+                && StringComparer.Ordinal.Equals(TagName, other.TagName)
+                && TagValue == other.TagValue
+                && Kind == other.Kind
+                && UnderlyingKind == other.UnderlyingKind
+                && ByteSize == other.ByteSize;
+        }
+
+        public override bool Equals(object? obj) => Equals(obj as CaseModel);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = 17;
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeName);
+                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TagName);
+                hash = (hash * 31) + TagValue;
+                hash = (hash * 31) + (int)Kind;
+                hash = (hash * 31) + (int)UnderlyingKind;
+                hash = (hash * 31) + ByteSize;
+                return hash;
+            }
+        }
+    }
+}

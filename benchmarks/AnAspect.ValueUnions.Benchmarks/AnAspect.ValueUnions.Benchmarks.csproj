@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AnAspect.ValueUnions\AnAspect.ValueUnions.csproj" />
+    <ProjectReference Include="..\..\samples\HandWritten\HandWritten.csproj" />
   </ItemGroup>
 
   <ItemGroup>
