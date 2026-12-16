@@ -29,6 +29,7 @@ The generator injects `internal sealed class ValueUnionAttribute` into your comp
 - [`samples/HandWritten`](samples/HandWritten/HandWritten.csproj): Original hand-written `IntOrBool`, `NumericValue`, `IntOrString`, and `Builtin*` unions kept as the golden reference.
 - [`samples/GeneratedNet11`](samples/GeneratedNet11/GeneratedNet11.csproj): Generated unions targeting `net11.0` (Union mode).
 - [`samples/GeneratedClassic`](samples/GeneratedClassic/GeneratedClassic.csproj): Generated unions targeting `netstandard2.1` with `<LangVersion>9.0</LangVersion>` (Classic mode).
+- [`samples/RealWorldScenario`](samples/RealWorldScenario/README.md): Real-world structured telemetry & metric-tag sample comparing `object?`, built-in C# 15 `union`, and `[ValueUnion]` (AI-generated).
 - [`tests/ValueUnions.Generator.Tests`](tests/ValueUnions.Generator.Tests/ValueUnions.Generator.Tests.csproj): Shared hand-written vs. generated behavior tests, approved snapshot tests, diagnostic tests (`VU001`–`VU005`), and incremental caching tests.
 - [`benchmarks/AnAspect.ValueUnions.Benchmarks`](benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj): BenchmarkDotNet suite comparing the generated unions against built-in C# 15 `union` declarations.
 
