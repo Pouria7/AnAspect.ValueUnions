@@ -31,7 +31,7 @@ The generator injects `internal sealed class ValueUnionAttribute` into your comp
 - [`samples/GeneratedClassic`](samples/GeneratedClassic/GeneratedClassic.csproj): Generated unions targeting `netstandard2.1` with `<LangVersion>9.0</LangVersion>` (Classic mode).
 - [`samples/RealWorldScenario`](samples/RealWorldScenario/README.md): Real-world structured telemetry & metric-tag sample comparing `object?`, built-in C# 15 `union`, and `[ValueUnion]` (AI-generated).
 - [`tests/ValueUnions.Generator.Tests`](tests/ValueUnions.Generator.Tests/ValueUnions.Generator.Tests.csproj): Shared hand-written vs. generated behavior tests, approved snapshot tests, diagnostic tests (`VU001`–`VU005`), and incremental caching tests.
-- [`benchmarks/AnAspect.ValueUnions.Benchmarks`](benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj): BenchmarkDotNet suite comparing the generated unions against built-in C# 15 `union` declarations.
+- [`benchmarks/AnAspect.ValueUnions.Benchmarks`](benchmarks/AnAspect.ValueUnions.Benchmarks/README.md): BenchmarkDotNet suite (and full detailed tables) comparing the generated unions against built-in C# 15 `union` declarations.
 
 ---
 
@@ -254,49 +254,37 @@ IL_003a: unbox.any [System.Runtime]System.Single
 
 ## 4. Benchmark Results (Generated Unions, Release, .NET 11.0.1)
 
-Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds targeting `net11.0`, `WarmupCount=3`, `IterationCount=8`) running the **source-generated** `IntOrBool`, `NumericValue`, and `IntOrString` structs from [`samples/GeneratedNet11`](samples/GeneratedNet11/GeneratedNet11.csproj) against the built-in C# 15 `Builtin*` declarations:
-- **OS:** Windows 11 (`10.0.26320.10270`)
-- **CPU:** 11th Gen Intel Core i7-1165G7 @ 2.80GHz (4 physical / 8 logical cores)
+Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds targeting `net11.0`, `WarmupCount=3`, `IterationCount=8`) running the **source-generated** `IntOrBool`, `NumericValue`, and `IntOrString` structs from [`samples/GeneratedNet11`](samples/GeneratedNet11/GeneratedNet11.csproj) against the built-in C# 15 `Builtin*` declarations. See [`benchmarks/AnAspect.ValueUnions.Benchmarks/README.md`](benchmarks/AnAspect.ValueUnions.Benchmarks/README.md) for the full `Error` / `StdDev` / `Gen0–Gen2` breakdown.
+
+- **OS / CPU:** Windows 11 (`10.0.26320.10270`), 11th Gen Intel Core i7-1165G7 @ 2.80GHz (4 physical / 8 logical cores)
 - **SDK / Runtime:** `.NET SDK 11.0.101` / `.NET 11.0.1 (11.0.126.57004)`, `X64 RyuJIT x86-64-v4`, Concurrent Workstation GC
 
-### (a) Creating + Switching 1,000,000 Values in a Tight Loop
+### (a) Creating + Switching `1,000,000` Values in a Tight Loop
 
-| Method | Mean | Gen0 | Allocated |
-|---|---:|---:|---:|
-| `Custom_IntOrBool` | **1.396 ms** | - | **0 B** |
-| `Builtin_IntOrBool` | 5.481 ms | 3820.3125 | 24,000,000 B |
-| `Custom_NumericValue` | **2.613 ms** | - | **0 B** |
-| `Builtin_NumericValue` | 5.679 ms | 3820.3125 | 24,000,000 B |
-| `Custom_IntOrString_Mixed` | **1.255 ms** | - | **0 B** |
-| `Builtin_IntOrString_Mixed` | 4.232 ms | 1906.2500 | 12,000,000 B |
-| `Custom_IntOrString_StringsOnly` | 1.410 ms | - | 0 B |
-| `Builtin_IntOrString_StringsOnly` | **1.213 ms** | - | 0 B |
+| Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
+|---|---:|---:|---:|---:|---:|
+| `IntOrBool` (`int \| bool`) | **1.012 ms** | 4.145 ms | **4.10x faster** | **0 B** | 24,000,000 B |
+| `NumericValue` (`int \| bool \| float`) | **2.757 ms** | 7.308 ms | **2.65x faster** | **0 B** | 24,000,000 B |
+| `IntOrString` (Mixed 50/50) | **1.640 ms** | 6.010 ms | **3.66x faster** | **0 B** | 12,000,000 B |
+| `IntOrString` (StringsOnly) | 1.812 ms | **1.553 ms** | 0.86x (`Builtin` 1.17x) | 0 B | 0 B |
 
 ### (b) Allocating, Filling, and Summing a `T[1_000_000]` Array
 
-| Method | Mean | Gen0 | Gen1 | Gen2 | Allocated |
+| Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
 |---|---:|---:|---:|---:|---:|
-| `Custom_IntOrBool_Array` | **2.832 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
-| `Builtin_IntOrBool_Array` | 73.626 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
-| `Custom_NumericValue_Array` | **4.720 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
-| `Builtin_NumericValue_Array` | 73.241 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
-| `Custom_IntOrString_Mixed_Array` | **8.530 ms** | 500.0000 | 500.0000 | 500.0000 | **15.26 MB** |
-| `Builtin_IntOrString_Mixed_Array` | 48.199 ms | 2700.0000 | 1800.0000 | 800.0000 | 19.07 MB |
-| `Custom_IntOrString_StringsOnly_Array` | 10.261 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
-| `Builtin_IntOrString_StringsOnly_Array` | **5.826 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
+| `IntOrBool_Array` | **2.665 ms** | 69.243 ms | **25.98x faster** | **7.63 MB** | 30.52 MB |
+| `NumericValue_Array` | **4.514 ms** | 66.402 ms | **14.71x faster** | **7.63 MB** | 30.52 MB |
+| `IntOrString_Mixed_Array` | **6.962 ms** | 44.251 ms | **6.36x faster** | **15.26 MB** | 19.07 MB |
+| `IntOrString_StringsOnly_Array` | 8.365 ms | **4.578 ms** | 0.55x (`Builtin` 1.83x) | 15.26 MB | **7.63 MB** |
 
-### (c) Passing 1,000,000 Values Through a Non-Inlined Method (`MethodImplOptions.NoInlining`)
+### (c) Passing `1,000,000` Values Through a Non-Inlined Method (`MethodImplOptions.NoInlining`)
 
-| Method | Mean | Gen0 | Allocated |
-|---|---:|---:|---:|
-| `Custom_IntOrBool_NoInline` | **3.196 ms** | - | **0 B** |
-| `Builtin_IntOrBool_NoInline` | 4.514 ms | 3820.3125 | 24,000,000 B |
-| `Custom_NumericValue_NoInline` | **3.293 ms** | - | **0 B** |
-| `Builtin_NumericValue_NoInline` | 7.806 ms | 3812.5000 | 24,000,000 B |
-| `Custom_IntOrString_Mixed_NoInline` | **2.904 ms** | - | **0 B** |
-| `Builtin_IntOrString_Mixed_NoInline` | 4.120 ms | 1906.2500 | 12,000,000 B |
-| `Custom_IntOrString_StringsOnly_NoInline` | 2.779 ms | - | 0 B |
-| `Builtin_IntOrString_StringsOnly_NoInline` | **2.156 ms** | - | 0 B |
+| Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
+|---|---:|---:|---:|---:|---:|
+| `IntOrBool_NoInline` | **3.513 ms** | 8.025 ms | **2.28x faster** | **0 B** | 24,000,000 B |
+| `NumericValue_NoInline` | **4.465 ms** | 8.761 ms | **1.96x faster** | **0 B** | 24,000,000 B |
+| `IntOrString_Mixed_NoInline` | **3.508 ms** | 5.362 ms | **1.53x faster** | **0 B** | 12,000,000 B |
+| `IntOrString_StringsOnly_NoInline` | 4.026 ms | **3.402 ms** | 0.84x (`Builtin` 1.18x) | 0 B | 0 B |
 
 ---
 
@@ -314,9 +302,9 @@ Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds tar
 
 ### Where custom value unions do NOT win
 1. **Reference-only workloads (`StringsOnly`):**
-   - Neither union allocates boxes when storing `string`, so `BuiltinIntOrString` wins on every metric: **8 bytes vs 16 bytes** per element (`7.63 MB` vs `15.26 MB` array), **1.76x faster** on arrays (`5.826 ms` vs `10.261 ms`), **1.16x faster** in loops (`1.213 ms` vs `1.410 ms`), and **1.29x faster** across non-inlined calls (`2.156 ms` vs `2.779 ms`). That is why `VU004` warns when all cases are reference types—use the built-in `union` keyword (or [AnAspect.OneOf](https://github.com/Pouria7/AnAspect.OneOf) on pre-C# 15 runtimes).
-2. **Non-inlined ABI boundary with 16-byte mixed structs (`Custom_IntOrString_Mixed_NoInline`):**
-   - Even with **0 B** allocated vs `12,000,000 B`, 16-byte structs exceed a single 64-bit register on the Windows x64 ABI (passed by reference/stack copy alongside tag checks and casts), whereas short-lived 24 B Gen0 boxes are cheap when none survive—so non-inlined margins are much narrower than tight loops or retained arrays (`2.904 ms` vs `4.120 ms` in this run).
+   - Neither union allocates boxes when storing `string`, so `BuiltinIntOrString` wins on every metric: **8 bytes vs 16 bytes** per element (`7.63 MB` vs `15.26 MB` array), **1.83x faster** on arrays (`4.578 ms` vs `8.365 ms`), **1.17x faster** in loops (`1.553 ms` vs `1.812 ms`), and **1.18x faster** across non-inlined calls (`3.402 ms` vs `4.026 ms`). That is why `VU004` warns when all cases are reference types—use the built-in `union` keyword (or [AnAspect.OneOf](https://github.com/Pouria7/AnAspect.OneOf) on pre-C# 15 runtimes).
+2. **Non-inlined ABI boundary with 16-byte mixed structs (`ValueUnion_IntOrString_Mixed_NoInline`):**
+   - Even with **0 B** allocated vs `12,000,000 B`, 16-byte structs exceed a single 64-bit register on the Windows x64 ABI (passed via stack/reference copy alongside tag checks and casts), whereas short-lived 24 B Gen0 boxes are cheap when none survive—so non-inlined margins (`3.508 ms` vs `5.362 ms`, **1.53x**) are narrower than tight loops (**3.66x**) or retained arrays (**6.36x**).
 3. **Unions containing large structs:**
    - Sharing an unmanaged payload works well when cases are unmanaged primitives up to 8 bytes (`int`, `uint`, `float`, `double`, `bool`). If a union includes a 32- or 64-byte struct, copying the entire union by value on every assignment and method call can easily cost more than boxing.
 

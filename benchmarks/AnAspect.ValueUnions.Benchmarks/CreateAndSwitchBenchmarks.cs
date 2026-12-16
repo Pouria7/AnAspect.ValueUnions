@@ -20,7 +20,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrBool()
+    public long ValueUnion_IntOrBool()
     {
         long acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -36,7 +36,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrBool()
+    public long BuiltinUnion_IntOrBool()
     {
         long acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -52,7 +52,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public double Custom_NumericValue()
+    public double ValueUnion_NumericValue()
     {
         double acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -74,7 +74,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public double Builtin_NumericValue()
+    public double BuiltinUnion_NumericValue()
     {
         double acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -96,7 +96,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_Mixed()
+    public long ValueUnion_IntOrString_Mixed()
     {
         var pool = _strings;
         long acc = 0;
@@ -113,7 +113,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_Mixed()
+    public long BuiltinUnion_IntOrString_Mixed()
     {
         var pool = _strings;
         long acc = 0;
@@ -130,7 +130,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_StringsOnly()
+    public long ValueUnion_IntOrString_StringsOnly()
     {
         var pool = _strings;
         long acc = 0;
@@ -147,7 +147,7 @@ public class CreateAndSwitchBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_StringsOnly()
+    public long BuiltinUnion_IntOrString_StringsOnly()
     {
         var pool = _strings;
         long acc = 0;

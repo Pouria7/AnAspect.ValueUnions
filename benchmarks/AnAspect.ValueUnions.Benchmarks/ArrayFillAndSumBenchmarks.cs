@@ -21,7 +21,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrBool_Array()
+    public long ValueUnion_IntOrBool_Array()
     {
         var array = new IntOrBool[BenchmarkData.Count];
         for (int i = 0; i < array.Length; i++)
@@ -42,7 +42,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrBool_Array()
+    public long BuiltinUnion_IntOrBool_Array()
     {
         var array = new BuiltinIntOrBool[BenchmarkData.Count];
         for (int i = 0; i < array.Length; i++)
@@ -63,7 +63,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public double Custom_NumericValue_Array()
+    public double ValueUnion_NumericValue_Array()
     {
         var array = new NumericValue[BenchmarkData.Count];
         for (int i = 0; i < array.Length; i++)
@@ -90,7 +90,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public double Builtin_NumericValue_Array()
+    public double BuiltinUnion_NumericValue_Array()
     {
         var array = new BuiltinNumericValue[BenchmarkData.Count];
         for (int i = 0; i < array.Length; i++)
@@ -117,7 +117,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_Mixed_Array()
+    public long ValueUnion_IntOrString_Mixed_Array()
     {
         var pool = _strings;
         var array = new IntOrString[BenchmarkData.Count];
@@ -139,7 +139,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_Mixed_Array()
+    public long BuiltinUnion_IntOrString_Mixed_Array()
     {
         var pool = _strings;
         var array = new BuiltinIntOrString[BenchmarkData.Count];
@@ -161,7 +161,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_StringsOnly_Array()
+    public long ValueUnion_IntOrString_StringsOnly_Array()
     {
         var pool = _strings;
         var array = new IntOrString[BenchmarkData.Count];
@@ -183,7 +183,7 @@ public class ArrayFillAndSumBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_StringsOnly_Array()
+    public long BuiltinUnion_IntOrString_StringsOnly_Array()
     {
         var pool = _strings;
         var array = new BuiltinIntOrString[BenchmarkData.Count];

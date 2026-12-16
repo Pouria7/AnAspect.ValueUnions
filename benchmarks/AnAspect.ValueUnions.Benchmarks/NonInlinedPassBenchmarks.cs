@@ -22,7 +22,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrBool_NoInline()
+    public long ValueUnion_IntOrBool_NoInline()
     {
         long acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -34,7 +34,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrBool_NoInline()
+    public long BuiltinUnion_IntOrBool_NoInline()
     {
         long acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -46,7 +46,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public double Custom_NumericValue_NoInline()
+    public double ValueUnion_NumericValue_NoInline()
     {
         double acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -63,7 +63,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public double Builtin_NumericValue_NoInline()
+    public double BuiltinUnion_NumericValue_NoInline()
     {
         double acc = 0;
         for (int i = 0; i < BenchmarkData.Count; i++)
@@ -80,7 +80,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_Mixed_NoInline()
+    public long ValueUnion_IntOrString_Mixed_NoInline()
     {
         var pool = _strings;
         long acc = 0;
@@ -93,7 +93,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_Mixed_NoInline()
+    public long BuiltinUnion_IntOrString_Mixed_NoInline()
     {
         var pool = _strings;
         long acc = 0;
@@ -106,7 +106,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Custom_IntOrString_StringsOnly_NoInline()
+    public long ValueUnion_IntOrString_StringsOnly_NoInline()
     {
         var pool = _strings;
         long acc = 0;
@@ -119,7 +119,7 @@ public class NonInlinedPassBenchmarks
     }
 
     [Benchmark]
-    public long Builtin_IntOrString_StringsOnly_NoInline()
+    public long BuiltinUnion_IntOrString_StringsOnly_NoInline()
     {
         var pool = _strings;
         long acc = 0;
