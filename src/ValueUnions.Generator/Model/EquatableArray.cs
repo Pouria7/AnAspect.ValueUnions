@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
-namespace ValueUnions.Generator
+namespace ValueUnions.Generator.Model
 {
     /// <summary>
     /// Value-equatable wrapper around <see cref="ImmutableArray{T}"/> for Roslyn incremental pipelines.

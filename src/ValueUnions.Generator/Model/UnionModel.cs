@@ -1,6 +1,6 @@
 using System;
 
-namespace ValueUnions.Generator
+namespace ValueUnions.Generator.Model
 {
     internal enum PayloadKind
     {
