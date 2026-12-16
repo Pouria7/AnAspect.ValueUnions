@@ -1,4 +1,7 @@
 using BenchmarkDotNet.Attributes;
+using IntOrBool = AnAspect.ValueUnions.Generated.IntOrBool;
+using IntOrString = AnAspect.ValueUnions.Generated.IntOrString;
+using NumericValue = AnAspect.ValueUnions.Generated.NumericValue;
 
 namespace AnAspect.ValueUnions.Benchmarks;
 

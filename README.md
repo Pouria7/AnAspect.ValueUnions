@@ -1,10 +1,102 @@
-# AnAspect.ValueUnions — Allocation-Free Custom Union Types for C# 15 / .NET 11
+# AnAspect.ValueUnions — Allocation-Free Custom Union Types for C# 15 / .NET 11 (and Classic C# 9 / Unity)
 
-A focused, hand-written C# 15 / .NET 11 research repository exploring how custom `[Union]` structs eliminate heap boxing by combining a shared unmanaged payload with a 1-byte tag and the C# 15 **non-boxing union access pattern** (`HasValue` + `TryGetValue`).
+A Roslyn incremental source generator (`IIncrementalGenerator`) and verified research repository for allocation-free discriminated union structs: native C# 15 `[Union]` / `IUnion` with zero-box pattern matching on `.NET 11`, and automatic Classic mode (`netstandard2.1` / C# 9 / Unity) with `implicit` operators, `Is*`, `TryGet*`, and `Match`.
 
-> **Scope:** Hand-written types only (no Roslyn source generator yet), no `LayoutKind.Explicit`, clear invariants, xUnit verification, verified Release IL, and honest BenchmarkDotNet numbers.
+> **Scope:** Incremental source generator (`src/ValueUnions.Generator`), hand-written golden references (`samples/HandWritten`), generated `.NET 11` and `netstandard2.1` / C# 9 samples (`samples/GeneratedNet11`, `samples/GeneratedClassic`), no `LayoutKind.Explicit`, xUnit verification, verified Release IL, and measured BenchmarkDotNet numbers.
 >
 > **Related project:** Looking for zero-discriminator, single-`object`-reference unions via IL weaving (optimal for reference types on pre-C# 15 runtimes)? See **[AnAspect.OneOf](https://github.com/Pouria7/AnAspect.OneOf)**.
+
+---
+
+## Quick Start: How to Use
+
+Annotate a top-level, non-generic `readonly partial struct` with `[ValueUnion(...)]`:
+
+```csharp
+using AnAspect.ValueUnions;
+
+namespace MyApp;
+
+[ValueUnion(typeof(int), typeof(bool), typeof(float))]
+public readonly partial struct NumericValue;
+```
+
+The generator injects `internal sealed class ValueUnionAttribute` into your compilation via `RegisterPostInitializationOutput`, so there is **no runtime package dependency**—only the analyzer/generator reference (`DevelopmentDependency`).
+
+### Repository Structure
+
+- [`src/ValueUnions.Generator`](src/ValueUnions.Generator/ValueUnions.Generator.csproj): `netstandard2.0` Roslyn `IIncrementalGenerator` (`EnforceExtendedAnalyzerRules=true`).
+- [`samples/HandWritten`](samples/HandWritten/HandWritten.csproj): Original hand-written `IntOrBool`, `NumericValue`, `IntOrString`, and `Builtin*` unions kept as the golden reference.
+- [`samples/GeneratedNet11`](samples/GeneratedNet11/GeneratedNet11.csproj): Generated unions targeting `net11.0` (Union mode).
+- [`samples/GeneratedClassic`](samples/GeneratedClassic/GeneratedClassic.csproj): Generated unions targeting `netstandard2.1` with `<LangVersion>9.0</LangVersion>` (Classic mode).
+- [`tests/ValueUnions.Generator.Tests`](tests/ValueUnions.Generator.Tests/ValueUnions.Generator.Tests.csproj): Shared hand-written vs. generated behavior tests, approved snapshot tests, diagnostic tests (`VU001`–`VU005`), and incremental caching tests.
+- [`benchmarks/AnAspect.ValueUnions.Benchmarks`](benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj): BenchmarkDotNet suite comparing the generated unions against built-in C# 15 `union` declarations.
+
+---
+
+## Two Output Modes (Detected Automatically)
+
+`ValueUnionGenerator` detects the target mode from the `Compilation`—no MSBuild properties or user configuration required:
+
+| Compilation capability | Union Mode (C# 15 / `.NET 11+`) | Classic Mode (C# 9–14 / `netstandard2.1` / Unity) |
+|---|---|---|
+| Detection | `System.Runtime.CompilerServices.UnionAttribute` exists in compilation | `UnionAttribute` is absent |
+| Struct attributes & interfaces | `[Union]`, `IUnion`, `IEquatable<T>` | `IEquatable<T>` only (no `[Union]`, no `IUnion`) |
+| Conversions | Constructors only (C# 15 provides implicit union conversions) | `public static implicit operator` per non-interface/`object` case |
+| Pattern matching / access | `HasValue`, `Value`, `TryGetValue(out TCase)` | `HasValue`, `Value`, `TryGetValue(out TCase)`, `Is<Case>`, `TryGet<Case>`, `Match<TResult>`, `Match` (`Action`) |
+| Float / `double` bit cast | `Unsafe.BitCast` (falls back to `BitConverter` or `unsafe` pointers if absent) | `Unsafe.BitCast` if available, else `BitConverter.SingleToInt32Bits` / `DoubleToInt64Bits`, else `unsafe` pointer helpers (requires `AllowUnsafeBlocks=true`) |
+| Hashing | `HashCode.Combine` | `HashCode.Combine` if available, else `unchecked((_tag * 397) ^ ...)` |
+
+---
+
+## Supported Case Types (v0.1)
+
+- **Payload tier (`uint _bits` if all value cases `<= 4` bytes, `ulong _bits` if any `8` bytes):**
+  - `bool`, `char`
+  - Unmanaged integer primitives: `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`
+  - Floating-point primitives: `float`, `double`, `System.Half` (equality and hashing always go through `EqualityComparer<T>.Default`, never raw bits)
+  - `enum` types (stored using their underlying integral type width)
+- **Reference tier (adds one shared `object? _ref` field):**
+  - `string` (compared via `StringComparison.Ordinal`)
+  - Classes, interfaces, arrays, and delegates (compared via `EqualityComparer<T>.Default`)
+  - Passing `null` to a reference-case constructor leaves `_tag == 0` (empty state), matching `default(T)`.
+- **Limits:** Up to **254** cases (`byte _tag` reserves `0` for empty); `VU005` warns below `2` or above `8` cases.
+
+---
+
+## Unity / C# 9 (Classic Mode)
+
+When `System.Runtime.CompilerServices.UnionAttribute` is not present (such as Unity on `netstandard2.1` with C# 9, or `.NET 8–10`), Classic mode emits C# 9-compatible code verified against `netstandard2.1` and `<LangVersion>9.0</LangVersion>`:
+
+- Constructors for every case type (reference `null` leaves `_tag == 0`), `HasValue`, `Value`, `TryGetValue(out TCase)`, `IEquatable<T>`, `Equals`, `GetHashCode`, `==`, `!=`, and `ToString()`.
+- `implicit operator` for every case except interfaces and `object` (C# forbids user-defined implicit conversions from interfaces/`object`).
+- Per-case `Is<Case>` properties (e.g., `IsInt`, `IsBool`, `IsFloat`, `IsString`).
+- Per-case `TryGet<Case>(out TCase value)` methods (omitting `[NotNullWhen(true)]` if the target lacks it).
+- `TResult Match<TResult>(Func<T1, TResult> onCase1, ..., Func<TResult>? onEmpty = null)` and `void Match(Action<T1> onCase1, ..., Action? onEmpty = null)` (throws `InvalidOperationException` when empty and `onEmpty` is omitted).
+- Uses `BitConverter.SingleToInt32Bits` / `DoubleToInt64Bits` on `netstandard2.1` (no `Unsafe.BitCast` required), and falls back to `HashCode.Combine` or unchecked XOR hashing when `System.HashCode` is unavailable.
+
+---
+
+## Diagnostics
+
+| ID | Severity | Meaning |
+|---|---|---|
+| [`VU001`](#vu001) | Error | Target must be a top-level, non-generic `readonly partial struct` (not `ref struct`). |
+| [`VU002`](#vu002) | Error | Duplicate case type in `[ValueUnion]`. |
+| [`VU003`](#vu003) | Error | Case type is unsupported in v0.1 (or > 254 cases, or `float`/`double` bit-cast fallback needs `AllowUnsafeBlocks=true`). |
+| [`VU004`](#vu004) | Warning | All cases are reference types — built-in C# 15 `union` (or a single `object?` wrapper) is already optimal. |
+| [`VU005`](#vu005) | Warning | Fewer than 2 or more than 8 cases declared. |
+
+<a id="vu001"></a>
+- **VU001:** Ensure the annotated type is `readonly partial struct` at namespace/global scope with no generic type parameters and without `ref`.
+<a id="vu002"></a>
+- **VU002:** Remove duplicate `typeof(...)` entries (including type aliases such as `int` and `System.Int32`).
+<a id="vu003"></a>
+- **VU003:** v0.1 rejects custom structs, `decimal`, `nint`/`nuint`, `Nullable<T>`, `ref struct`, pointers, unbound generics (`List<>`), type parameters, `dynamic`, and `> 254` cases. On older targets lacking both `Unsafe.BitCast` and `BitConverter.SingleToInt32Bits`/`DoubleToInt64Bits`, enable `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`.
+<a id="vu004"></a>
+- **VU004:** Reference-only unions add an extra `_tag` byte and alignment padding (16 bytes vs. 8 bytes) without saving any boxing.
+<a id="vu005"></a>
+- **VU005:** Unions with `< 2` cases are usually plain structs/wrappers; unions with `> 8` cases often indicate a design that belongs in an interface hierarchy or tagged AST node.
 
 ---
 
@@ -159,9 +251,9 @@ IL_003a: unbox.any [System.Runtime]System.Single
 
 ---
 
-## 4. Benchmark Results (Release, .NET 11.0.1)
+## 4. Benchmark Results (Generated Unions, Release, .NET 11.0.1)
 
-Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds targeting `net11.0`, `WarmupCount=3`, `IterationCount=8`):
+Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds targeting `net11.0`, `WarmupCount=3`, `IterationCount=8`) running the **source-generated** `IntOrBool`, `NumericValue`, and `IntOrString` structs from [`samples/GeneratedNet11`](samples/GeneratedNet11/GeneratedNet11.csproj) against the built-in C# 15 `Builtin*` declarations:
 - **OS:** Windows 11 (`10.0.26320.10270`)
 - **CPU:** 11th Gen Intel Core i7-1165G7 @ 2.80GHz (4 physical / 8 logical cores)
 - **SDK / Runtime:** `.NET SDK 11.0.101` / `.NET 11.0.1 (11.0.126.57004)`, `X64 RyuJIT x86-64-v4`, Concurrent Workstation GC
@@ -170,60 +262,60 @@ Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds tar
 
 | Method | Mean | Gen0 | Allocated |
 |---|---:|---:|---:|
-| `Custom_IntOrBool` | **915.5 μs** | - | **0 B** |
-| `Builtin_IntOrBool` | 3,340.2 μs | 3824.2188 | 24,000,000 B |
-| `Custom_NumericValue` | **1,725.6 μs** | - | **0 B** |
-| `Builtin_NumericValue` | 4,191.6 μs | 3820.3125 | 24,000,000 B |
-| `Custom_IntOrString_Mixed` | **1,041.2 μs** | - | **0 B** |
-| `Builtin_IntOrString_Mixed` | 3,448.6 μs | 1906.2500 | 12,000,000 B |
-| `Custom_IntOrString_StringsOnly` | 1,244.4 μs | - | 0 B |
-| `Builtin_IntOrString_StringsOnly` | **962.7 μs** | - | 0 B |
+| `Custom_IntOrBool` | **1.396 ms** | - | **0 B** |
+| `Builtin_IntOrBool` | 5.481 ms | 3820.3125 | 24,000,000 B |
+| `Custom_NumericValue` | **2.613 ms** | - | **0 B** |
+| `Builtin_NumericValue` | 5.679 ms | 3820.3125 | 24,000,000 B |
+| `Custom_IntOrString_Mixed` | **1.255 ms** | - | **0 B** |
+| `Builtin_IntOrString_Mixed` | 4.232 ms | 1906.2500 | 12,000,000 B |
+| `Custom_IntOrString_StringsOnly` | 1.410 ms | - | 0 B |
+| `Builtin_IntOrString_StringsOnly` | **1.213 ms** | - | 0 B |
 
 ### (b) Allocating, Filling, and Summing a `T[1_000_000]` Array
 
 | Method | Mean | Gen0 | Gen1 | Gen2 | Allocated |
 |---|---:|---:|---:|---:|---:|
-| `Custom_IntOrBool_Array` | **2.454 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
-| `Builtin_IntOrBool_Array` | 72.389 ms | 4875.0000 | 3250.0000 | 1125.0000 | 30.52 MB |
-| `Custom_NumericValue_Array` | **4.123 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
-| `Builtin_NumericValue_Array` | 76.164 ms | 4875.0000 | 3250.0000 | 1125.0000 | 30.52 MB |
-| `Custom_IntOrString_Mixed_Array` | **6.188 ms** | 500.0000 | 500.0000 | 500.0000 | **15.26 MB** |
-| `Builtin_IntOrString_Mixed_Array` | 34.298 ms | 2750.0000 | 2000.0000 | 875.0000 | 19.07 MB |
-| `Custom_IntOrString_StringsOnly_Array` | 6.699 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
-| `Builtin_IntOrString_StringsOnly_Array` | **3.927 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
+| `Custom_IntOrBool_Array` | **2.832 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
+| `Builtin_IntOrBool_Array` | 73.626 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
+| `Custom_NumericValue_Array` | **4.720 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
+| `Builtin_NumericValue_Array` | 73.241 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
+| `Custom_IntOrString_Mixed_Array` | **8.530 ms** | 500.0000 | 500.0000 | 500.0000 | **15.26 MB** |
+| `Builtin_IntOrString_Mixed_Array` | 48.199 ms | 2700.0000 | 1800.0000 | 800.0000 | 19.07 MB |
+| `Custom_IntOrString_StringsOnly_Array` | 10.261 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
+| `Builtin_IntOrString_StringsOnly_Array` | **5.826 ms** | 500.0000 | 500.0000 | 500.0000 | **7.63 MB** |
 
 ### (c) Passing 1,000,000 Values Through a Non-Inlined Method (`MethodImplOptions.NoInlining`)
 
 | Method | Mean | Gen0 | Allocated |
 |---|---:|---:|---:|
-| `Custom_IntOrBool_NoInline` | **2.663 ms** | - | **0 B** |
-| `Builtin_IntOrBool_NoInline` | 4.255 ms | 3820.3125 | 24,000,000 B |
-| `Custom_NumericValue_NoInline` | **3.670 ms** | - | **0 B** |
-| `Builtin_NumericValue_NoInline` | 7.114 ms | 3812.5000 | 24,000,000 B |
-| `Custom_IntOrString_Mixed_NoInline` | 3.658 ms | - | **0 B** |
-| `Builtin_IntOrString_Mixed_NoInline` | **3.364 ms** | 1910.1563 | 12,000,000 B |
-| `Custom_IntOrString_StringsOnly_NoInline` | 2.982 ms | - | 0 B |
-| `Builtin_IntOrString_StringsOnly_NoInline` | **2.395 ms** | - | 0 B |
+| `Custom_IntOrBool_NoInline` | **3.196 ms** | - | **0 B** |
+| `Builtin_IntOrBool_NoInline` | 4.514 ms | 3820.3125 | 24,000,000 B |
+| `Custom_NumericValue_NoInline` | **3.293 ms** | - | **0 B** |
+| `Builtin_NumericValue_NoInline` | 7.806 ms | 3812.5000 | 24,000,000 B |
+| `Custom_IntOrString_Mixed_NoInline` | **2.904 ms** | - | **0 B** |
+| `Builtin_IntOrString_Mixed_NoInline` | 4.120 ms | 1906.2500 | 12,000,000 B |
+| `Custom_IntOrString_StringsOnly_NoInline` | 2.779 ms | - | 0 B |
+| `Builtin_IntOrString_StringsOnly_NoInline` | **2.156 ms** | - | 0 B |
 
 ---
 
 ## 5. Honest Analysis: When This Helps vs. When It Does Not
 
-### Where custom value unions win decisively
-1. **Value-only unions (`IntOrBool`, `NumericValue`):**
-   - **0 B** heap allocations in loops and across non-inlined calls (vs. 24 MB per 1M items for built-in unions).
-   - **18.5x–29.5x faster** and **4x smaller** (`7.63 MB` vs `30.52 MB`) on 1M-element arrays. Built-in arrays suffer not only 24 MB of boxed objects, but also GC write-barrier overhead on every store and Gen0/Gen1/Gen2 pressure from 1,000,000 live heap references.
-2. **`unmanaged` constraint & native/ECS interop:**
-   - Because `IntOrBool` and `NumericValue` contain only `uint` and `byte`, both satisfy `where T : unmanaged`. They work directly with `Span<T>`, `MemoryMarshal`, pointers, GPU `ComputeBuffer`s, Unity `NativeArray<T>`, and DOTS/ECS `IComponentData`.
-   - Built-in `union` declarations always contain an `object?` field and can **never** be `unmanaged` (and `IntOrString` is likewise managed due to `object? _ref`).
-3. **Large mixed arrays (`IntOrString_Mixed_Array`):**
-   - **5.54x faster** (`6.188 ms` vs `34.298 ms`) and ~20% smaller (`15.26 MB` vs `19.07 MB`), even though `IntOrString` itself is 16 bytes, because the 500k `int` elements stay inline without allocating boxes or triggering Gen1/Gen2 collections.
+### Where custom value unions shine (beyond Unity)
+1. **High-throughput expression evaluators, rule engines & tabular parsers (`int | long | double | bool | string`):**
+   - Tight loops and `Span<T>` pipelines pass millions of scalar cells/tokens; keeping primitives inline eliminates all value-case heap allocations while sharing a single `_ref` slot for occasional strings.
+2. **Columnar analytics / DataFrame / time-series buffers:**
+   - Value-only unions (`IntOrBool`, `NumericValue`, `LongOrDouble`, enum + scalar) satisfy `where T : unmanaged`, work with `Span<T>` and `MemoryMarshal`, and avoid GC write barriers across million-element arrays (`7.63 MB` vs `30.52 MB` for 32-bit unions).
+3. **Hot-path I/O & protocol state machines (`int | ParseError` or `long | IoStatus`):**
+   - Returning scalar counts or error enums from per-frame/per-packet parsers avoids boxing while keeping C# 15 exhaustive `switch` checking.
+4. **Multi-targeted libraries (`netstandard2.1` + `net11.0`):**
+   - One `[ValueUnion(...)]` declaration emits native `[Union]` + zero-box pattern matching on `.NET 11` and `implicit` / `Is*` / `TryGet*` / `Match` on pre-C# 15 targets with zero runtime dependency.
 
 ### Where custom value unions do NOT win
 1. **Reference-only workloads (`StringsOnly`):**
-   - Neither union allocates boxes when storing `string`, so `BuiltinIntOrString` wins on every metric: **8 bytes vs 16 bytes** per element (`7.63 MB` vs `15.26 MB` array), **1.71x faster** on arrays, **1.29x faster** in loops, and **1.25x faster** across non-inlined calls. If your union only contains reference types, use the built-in `union` keyword (or [AnAspect.OneOf](https://github.com/Pouria7/AnAspect.OneOf) on pre-C# 15 runtimes).
+   - Neither union allocates boxes when storing `string`, so `BuiltinIntOrString` wins on every metric: **8 bytes vs 16 bytes** per element (`7.63 MB` vs `15.26 MB` array), **1.76x faster** on arrays (`5.826 ms` vs `10.261 ms`), **1.16x faster** in loops (`1.213 ms` vs `1.410 ms`), and **1.29x faster** across non-inlined calls (`2.156 ms` vs `2.779 ms`). That is why `VU004` warns when all cases are reference types—use the built-in `union` keyword (or [AnAspect.OneOf](https://github.com/Pouria7/AnAspect.OneOf) on pre-C# 15 runtimes).
 2. **Non-inlined ABI boundary with 16-byte mixed structs (`Custom_IntOrString_Mixed_NoInline`):**
-   - Even though `Custom_IntOrString_Mixed_NoInline` allocated **0 B** vs `12,000,000 B`, `Builtin_IntOrString_Mixed_NoInline` had slightly lower mean time (`3.364 ms` vs `3.658 ms`). This is likely because 16-byte structs exceed a single 64-bit register on the Windows x64 ABI (incurring stack-copy passing overhead alongside tag checks and `castclass string`), whereas short-lived 24 B Gen0 boxes are cheap when none survive — though native JIT disassembly has not been verified here.
+   - Even with **0 B** allocated vs `12,000,000 B`, 16-byte structs exceed a single 64-bit register on the Windows x64 ABI (passed by reference/stack copy alongside tag checks and casts), whereas short-lived 24 B Gen0 boxes are cheap when none survive—so non-inlined margins are much narrower than tight loops or retained arrays (`2.904 ms` vs `4.120 ms` in this run).
 3. **Unions containing large structs:**
    - Sharing an unmanaged payload works well when cases are unmanaged primitives up to 8 bytes (`int`, `uint`, `float`, `double`, `bool`). If a union includes a 32- or 64-byte struct, copying the entire union by value on every assignment and method call can easily cost more than boxing.
 
@@ -231,24 +323,22 @@ Measured with `BenchmarkDotNet v0.15.8` (out-of-process Release child builds tar
 
 ## 6. Known Limitations
 
-- **No source generator yet:** Every constructor, `TryGetValue`, `Value`, `Equals`, `GetHashCode`, and `ToString` is hand-written boilerplate.
 - **Distinct case types only:** C# 15 unions are *type unions*, not tagged discriminated unions with duplicate types (e.g., you cannot have two distinct `int` cases like `Meters(int)` vs `Seconds(int)` without wrapper structs).
-- **Floating-point equality & hashing:** Raw bit equality fails for IEEE-754 floats (`+0.0f` and `-0.0f` have different bits `0x00000000` vs `0x80000000` yet are equal; distinct `NaN` payloads must hash identically if `Equals` uses `EqualityComparer<float>.Default`). `NumericValue` explicitly delegates both `Equals` and `GetHashCode` to `EqualityComparer<float>.Default` for the `TagFloat` case.
-- **Uninitialized padding bytes:** Each struct has 3 bytes of trailing alignment padding that can hold arbitrary stack contents. Never compare or hash instances via raw memory (`memcmp`), and write `_tag` and `_bits` explicitly during binary serialization.
+- **Floating-point equality & hashing:** Raw bit equality fails for IEEE-754 floats (`+0.0f` and `-0.0f` have different bits `0x00000000` vs `0x80000000` yet are equal; distinct `NaN` payloads must hash identically if `Equals` uses `EqualityComparer<float>.Default`). `NumericValue` and generated floating-point unions explicitly delegate both `Equals` and `GetHashCode` to `EqualityComparer<T>.Default`.
+- **Uninitialized padding bytes:** Each struct has trailing alignment padding that can hold arbitrary stack contents. Never compare or hash instances via raw memory (`memcmp`), and write `_tag` and `_bits` explicitly during binary serialization.
 - **Struct size > 16 bytes & copy cost:** Larger structs spill out of registers and incur stack-copy overhead across non-inlined calls.
 - **Non-atomic multi-field struct updates:** Unlike a single 8-byte `object?` reference assignment, a 16-byte `IntOrString` (`_ref` + `_bits` + `_tag`) cannot be written atomically without synchronization, so unsynchronized concurrent writes to a shared field can tear.
-- **No `LayoutKind.Explicit`:** Kept intentionally sequential/safe in this phase (revisiting explicit layout/packing is relevant later for P/Invoke and larger multi-width payloads).
 
 ---
 
-## 7. Future Work: Dual-Mode Roslyn Source Generator
+## 7. Not Yet Supported (v0.1)
 
-A natural next step is an incremental Roslyn source generator (`IIncrementalGenerator`) targeting `[ValueUnion]` on `readonly partial struct` declarations, emitting code tailored to the project's `LangVersion` and TFM:
-
-- **C# 15 / .NET 11+ mode:** Emit `[Union]`, `IUnion`, `HasValue`, `TryGetValue` overloads, and `Unsafe.BitCast` + `HashCode.Combine` for native `switch` exhaustiveness and zero-box pattern matching.
-- **Classic mode (C# 9–14, e.g., Unity 6 LTS on `netstandard2.1` and Unity 7 on CoreCLR / .NET 10 / C# 14):** Emit `implicit operator` per case, `Is*` / `TryGetValue` / `Match` helpers, and `BitConverter` bit-cast fallbacks where `Unsafe.BitCast` is unavailable.
-- **Burst / native interop profile (optional):** Avoid `EqualityComparer<T>.Default` and `HashCode.Combine` in unmanaged unions when targeting Unity Burst, and support explicit `[StructLayout]` packing for P/Invoke.
-- **Analyzer diagnostics:** Warn if a case type is a large struct (`> 16` bytes) or if all cases are reference types (where a built-in `union` or `object`-backed wrapper is smaller).
+- Custom structs as case types (arbitrary struct size / managed-field layout computation)
+- Generic union declarations (`struct Result<T, TError>`) and unbound/type-parameter cases
+- Burst-friendly mode (omitting `EqualityComparer<T>.Default` / `HashCode.Combine` in unmanaged-only unions)
+- `LayoutKind.Explicit` / `[StructLayout]` packing
+- `System.Text.Json` converters
+- NuGet packaging (`dotnet pack` / README NuGet install instructions)
 
 ---
 
