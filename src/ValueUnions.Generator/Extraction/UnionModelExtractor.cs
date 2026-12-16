@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,6 +13,7 @@ namespace ValueUnions.Generator.Extraction
     {
         private const string UnionAttributeMetadataName = "System.Runtime.CompilerServices.UnionAttribute";
         private const string UnsafeMetadataName = "System.Runtime.CompilerServices.Unsafe";
+        private const string NotNullWhenAttributeMetadataName = "System.Diagnostics.CodeAnalysis.NotNullWhenAttribute";
 
         public static UnionModel? Extract(GeneratorAttributeSyntaxContext context)
         {
@@ -68,29 +70,37 @@ namespace ValueUnions.Generator.Extraction
                     return null;
                 }
 
-                if (!TryClassifyValueCase(caseType, halfType, out CaseKind kind, out CaseKind underlyingKind, out int byteSize, out string typeName, out string baseTag))
+                CaseModel? caseModel;
+                if (TryClassifyValueCase(caseType, halfType, out CaseKind kind, out CaseKind underlyingKind, out int byteSize, out string typeName, out string baseTag))
+                {
+                    if (byteSize > maxByteSize)
+                    {
+                        maxByteSize = byteSize;
+                    }
+
+                    string tagName = AllocateTagName(usedTags, baseTag, tag);
+                    caseModel = new CaseModel(typeName, tagName, tag++, kind, underlyingKind, byteSize);
+                }
+                else if (TryClassifyReferenceCase(caseType, out string refTypeName, out string refBaseTag, out bool isString))
+                {
+                    string tagName = AllocateTagName(usedTags, refBaseTag, tag);
+                    caseModel = new CaseModel(refTypeName, tagName, tag++, CaseKind.Reference, CaseKind.Reference, 0, isString);
+                }
+                else
                 {
                     return null;
                 }
 
-                if (byteSize > maxByteSize)
-                {
-                    maxByteSize = byteSize;
-                }
-
-                string tagName = baseTag;
-                if (!usedTags.Add(tagName))
-                {
-                    tagName = $"{baseTag}_{tag}";
-                    usedTags.Add(tagName);
-                }
-
-                caseBuilder.Add(new CaseModel(typeName, tagName, tag++, kind, underlyingKind, byteSize));
+                caseBuilder.Add(caseModel);
             }
 
-            PayloadKind payloadKind = maxByteSize > 4 ? PayloadKind.UInt64 : PayloadKind.UInt32;
+            PayloadKind payloadKind = maxByteSize == 0
+                ? PayloadKind.None
+                : (maxByteSize > 4 ? PayloadKind.UInt64 : PayloadKind.UInt32);
+
             bool isUnionMode = compilation.GetTypeByMetadataName(UnionAttributeMetadataName) is not null;
             bool hasUnsafeBitCast = HasUnsafeBitCastMethod(compilation);
+            bool hasNotNullWhenAttribute = compilation.GetTypeByMetadataName(NotNullWhenAttributeMetadataName) is not null;
 
             string? ns = typeSymbol.ContainingNamespace is { IsGlobalNamespace: false } containingNs
                 ? containingNs.ToDisplayString()
@@ -106,7 +116,106 @@ namespace ValueUnions.Generator.Extraction
                 isUnionMode,
                 payloadKind,
                 hasUnsafeBitCast,
+                hasNotNullWhenAttribute,
                 new EquatableArray<CaseModel>(caseBuilder.ToImmutable()));
+        }
+
+        private static string AllocateTagName(HashSet<string> usedTags, string baseTag, byte tag)
+        {
+            string tagName = baseTag;
+            if (!usedTags.Add(tagName))
+            {
+                tagName = $"{baseTag}_{tag}";
+                usedTags.Add(tagName);
+            }
+
+            return tagName;
+        }
+
+        private static bool TryClassifyReferenceCase(
+            ITypeSymbol caseType,
+            out string typeName,
+            out string baseTag,
+            out bool isString)
+        {
+            if (caseType.TypeKind is not (TypeKind.Class or TypeKind.Interface or TypeKind.Array or TypeKind.Delegate))
+            {
+                typeName = string.Empty;
+                baseTag = string.Empty;
+                isString = false;
+                return false;
+            }
+
+            if (caseType is INamedTypeSymbol { IsUnboundGenericType: true })
+            {
+                typeName = string.Empty;
+                baseTag = string.Empty;
+                isString = false;
+                return false;
+            }
+
+            ITypeSymbol nonNullType = caseType.WithNullableAnnotation(NullableAnnotation.None);
+            isString = nonNullType.SpecialType == SpecialType.System_String;
+            typeName = isString
+                ? "string"
+                : nonNullType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            baseTag = isString ? "TagString" : "Tag" + BuildTagIdentifier(nonNullType);
+            return true;
+        }
+
+        private static string BuildTagIdentifier(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol arrayType)
+            {
+                string elem = BuildTagIdentifier(arrayType.ElementType);
+                return arrayType.Rank > 1 ? $"{elem}Array{arrayType.Rank}D" : $"{elem}Array";
+            }
+
+            string raw = type.SpecialType switch
+            {
+                SpecialType.System_Boolean => "Bool",
+                SpecialType.System_Byte => "Byte",
+                SpecialType.System_SByte => "SByte",
+                SpecialType.System_Char => "Char",
+                SpecialType.System_Int16 => "Short",
+                SpecialType.System_UInt16 => "UShort",
+                SpecialType.System_Int32 => "Int",
+                SpecialType.System_UInt32 => "UInt",
+                SpecialType.System_Int64 => "Long",
+                SpecialType.System_UInt64 => "ULong",
+                SpecialType.System_Single => "Float",
+                SpecialType.System_Double => "Double",
+                SpecialType.System_String => "String",
+                SpecialType.System_Object => "Object",
+                _ => type.Name,
+            };
+
+            return SanitizeIdentifier(raw);
+        }
+
+        private static string SanitizeIdentifier(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return "Case";
+            }
+
+            var sb = new StringBuilder(name.Length);
+            for (int i = 0; i < name.Length; i++)
+            {
+                char ch = name[i];
+                if (char.IsLetterOrDigit(ch) || ch == '_')
+                {
+                    sb.Append(ch);
+                }
+            }
+
+            if (sb.Length == 0 || char.IsDigit(sb[0]))
+            {
+                sb.Insert(0, '_');
+            }
+
+            return sb.ToString();
         }
 
         private static bool TryClassifyValueCase(
@@ -141,7 +250,7 @@ namespace ValueUnions.Generator.Extraction
             {
                 kind = CaseKind.Enum;
                 typeName = enumSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                baseTag = "Tag" + enumSymbol.Name;
+                baseTag = "Tag" + SanitizeIdentifier(enumSymbol.Name);
                 return true;
             }
 

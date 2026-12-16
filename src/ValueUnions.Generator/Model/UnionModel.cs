@@ -25,6 +25,7 @@ namespace ValueUnions.Generator.Model
         Double = 11,
         Half = 12,
         Enum = 13,
+        Reference = 14,
     }
 
     internal sealed class UnionModel : IEquatable<UnionModel>
@@ -37,6 +38,7 @@ namespace ValueUnions.Generator.Model
             bool isUnionMode,
             PayloadKind payloadKind,
             bool hasUnsafeBitCast,
+            bool hasNotNullWhenAttribute,
             EquatableArray<CaseModel> cases)
         {
             Namespace = @namespace;
@@ -46,6 +48,7 @@ namespace ValueUnions.Generator.Model
             IsUnionMode = isUnionMode;
             PayloadKind = payloadKind;
             HasUnsafeBitCast = hasUnsafeBitCast;
+            HasNotNullWhenAttribute = hasNotNullWhenAttribute;
             Cases = cases;
         }
 
@@ -56,6 +59,7 @@ namespace ValueUnions.Generator.Model
         public bool IsUnionMode { get; }
         public PayloadKind PayloadKind { get; }
         public bool HasUnsafeBitCast { get; }
+        public bool HasNotNullWhenAttribute { get; }
         public EquatableArray<CaseModel> Cases { get; }
 
         public bool HasFloatingPointCase
@@ -65,6 +69,22 @@ namespace ValueUnions.Generator.Model
                 foreach (CaseModel c in Cases)
                 {
                     if (c.IsFloatingPoint)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public bool HasReferenceCase
+        {
+            get
+            {
+                foreach (CaseModel c in Cases)
+                {
+                    if (c.IsReference)
                     {
                         return true;
                     }
@@ -93,6 +113,7 @@ namespace ValueUnions.Generator.Model
                 && IsUnionMode == other.IsUnionMode
                 && PayloadKind == other.PayloadKind
                 && HasUnsafeBitCast == other.HasUnsafeBitCast
+                && HasNotNullWhenAttribute == other.HasNotNullWhenAttribute
                 && Cases.Equals(other.Cases);
         }
 
@@ -110,6 +131,7 @@ namespace ValueUnions.Generator.Model
                 hash = (hash * 31) + (IsUnionMode ? 1 : 0);
                 hash = (hash * 31) + (int)PayloadKind;
                 hash = (hash * 31) + (HasUnsafeBitCast ? 1 : 0);
+                hash = (hash * 31) + (HasNotNullWhenAttribute ? 1 : 0);
                 hash = (hash * 31) + Cases.GetHashCode();
                 return hash;
             }
@@ -124,7 +146,8 @@ namespace ValueUnions.Generator.Model
             byte tagValue,
             CaseKind kind,
             CaseKind underlyingKind,
-            int byteSize)
+            int byteSize,
+            bool isString = false)
         {
             TypeName = typeName;
             TagName = tagName;
@@ -132,6 +155,7 @@ namespace ValueUnions.Generator.Model
             Kind = kind;
             UnderlyingKind = underlyingKind;
             ByteSize = byteSize;
+            IsString = isString;
         }
 
         public string TypeName { get; }
@@ -140,7 +164,9 @@ namespace ValueUnions.Generator.Model
         public CaseKind Kind { get; }
         public CaseKind UnderlyingKind { get; }
         public int ByteSize { get; }
+        public bool IsString { get; }
 
+        public bool IsReference => Kind == CaseKind.Reference;
         public bool IsFloatingPoint => Kind is CaseKind.Single or CaseKind.Double or CaseKind.Half;
 
         public bool Equals(CaseModel? other)
@@ -160,7 +186,8 @@ namespace ValueUnions.Generator.Model
                 && TagValue == other.TagValue
                 && Kind == other.Kind
                 && UnderlyingKind == other.UnderlyingKind
-                && ByteSize == other.ByteSize;
+                && ByteSize == other.ByteSize
+                && IsString == other.IsString;
         }
 
         public override bool Equals(object? obj) => Equals(obj as CaseModel);
@@ -176,6 +203,7 @@ namespace ValueUnions.Generator.Model
                 hash = (hash * 31) + (int)Kind;
                 hash = (hash * 31) + (int)UnderlyingKind;
                 hash = (hash * 31) + ByteSize;
+                hash = (hash * 31) + (IsString ? 1 : 0);
                 return hash;
             }
         }

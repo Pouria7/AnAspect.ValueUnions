@@ -79,4 +79,41 @@ public class GeneratorSnapshotTests
 
         SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "LongOrDouble.Net11.approved.cs");
     }
+
+    [Fact]
+    public void IntOrString_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            [ValueUnion(typeof(int), typeof(string))]
+            public readonly partial struct IntOrString;
+            """;
+
+        var result = SnapshotHelper.RunGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.IntOrString.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "IntOrString.Net11.approved.cs");
+    }
+
+    [Fact]
+    public void StringOrUri_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using System;
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            [ValueUnion(typeof(string), typeof(Uri))]
+            public readonly partial struct StringOrUri;
+            """;
+
+        var result = SnapshotHelper.RunGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.StringOrUri.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "StringOrUri.Net11.approved.cs");
+    }
 }
