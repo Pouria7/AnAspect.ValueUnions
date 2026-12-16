@@ -1,0 +1,11 @@
+namespace AnAspect.ValueUnions;
+
+/// <summary>
+/// Built-in C# 15 <c>union</c> declarations mirroring the custom value-union shapes for comparison.
+/// Each lowers to a struct containing a single <c>object? Value</c> field, boxing value-type cases.
+/// </summary>
+public union BuiltinIntOrBool(int, bool);
+
+public union BuiltinNumericValue(int, bool, float);
+
+public union BuiltinIntOrString(int, string);

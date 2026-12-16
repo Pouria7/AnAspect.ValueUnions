@@ -1,0 +1,15 @@
+# Build outputs
+bin/
+obj/
+out/
+
+# Test and benchmark artifacts
+TestResults/
+BenchmarkDotNet.Artifacts/
+
+# IDE and user files
+.vs/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
