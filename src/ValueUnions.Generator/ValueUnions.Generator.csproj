@@ -14,12 +14,12 @@
     <Deterministic>true</Deterministic>
 
     <PackageId>AnAspect.ValueUnions</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Title>AnAspect.ValueUnions</Title>
     <Authors>Pouria7</Authors>
     <Company>AnAspect</Company>
     <Copyright>Copyright (c) 2026 AnAspect.ValueUnions Contributors (Pouria7)</Copyright>
-    <Description>Experimental (v0.1) zero-dependency Roslyn incremental source generator for allocation-free custom union structs. Emits C# 15 / .NET 11 [Union] + non-boxing TryGetValue pattern in Union mode, and C# 9 / netstandard2.1 / Unity-compatible implicit operators, Is*, TryGet*, and Match helpers in Classic mode.</Description>
+    <Description>Experimental (v0.2) zero-dependency Roslyn incremental source generator for allocation-free custom union structs with 3-tier Hybrid Layout (Tier 1 primitives/enums, Tier 2 well-known &lt;=16B structs like DateTime/Guid/decimal/Vector3/Unity types without LayoutKind.Explicit, Tier 3 custom unmanaged structs via nested explicit Payload). Emits C# 15 / .NET 11 [Union] + non-boxing TryGetValue pattern in Union mode, and C# 9 / netstandard2.1 / Unity-compatible implicit operators, Is*, TryGet*, and Match helpers in Classic mode.</Description>
     <PackageTags>union;discriminated-union;value-union;source-generator;roslyn;csharp15;dotnet11;zero-allocation;unmanaged;unity;netstandard21</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Pouria7/AnAspect.ValueUnions</PackageProjectUrl>
@@ -27,7 +27,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>Experimental v0.1.0 release: Roslyn IIncrementalGenerator supporting primitives, bool, char, Half, enums, and reference cases in both C# 15/.NET 11 Union mode and C# 9/netstandard2.1 Classic mode, plus VU001-VU005 diagnostics.</PackageReleaseNotes>
+    <PackageReleaseNotes>v0.2.0 Hybrid Layout: adds Tier 2 well-known &lt;=16B unmanaged structs (DateTime, TimeSpan, DateOnly, TimeOnly, decimal, Guid, DateTimeOffset, Int128, UInt128, System.Numerics and Unity Vector/Quaternion/Color types with zero external references) without LayoutKind.Explicit, Tier 3 arbitrary unmanaged structs (including nint/nuint and closed generics) via nested explicit Payload, VU006 performance transparency warnings + XML doc comments, SuppressPerformanceWarnings = true opt-out, EqualityComparer&lt;T&gt;.Default struct equality, and safe MemoryMarshal fallback on netstandard2.1.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,14 +1,17 @@
 # AnAspect.ValueUnions Benchmarks
 
-`BenchmarkDotNet` suite comparing the **source-generated** `[ValueUnion]` structs from [`samples/GeneratedNet11`](../../samples/GeneratedNet11/GeneratedNet11.csproj) (`AnAspect.ValueUnions.Generated.*`) against native C# 15 `public union` declarations (`BuiltinIntOrBool`, `BuiltinNumericValue`, `BuiltinIntOrString` in [`samples/HandWritten/BuiltinUnions.cs`](../../samples/HandWritten/BuiltinUnions.cs)).
+`BenchmarkDotNet` suite comparing the **source-generated** `[ValueUnion]` structs from [`samples/GeneratedNet11`](../../samples/GeneratedNet11/GeneratedNet11.csproj) (`AnAspect.ValueUnions.Generated.*`) against native C# 15 `public union` declarations (`Builtin*` in [`samples/HandWritten/BuiltinUnions.cs`](../../samples/HandWritten/BuiltinUnions.cs)).
 
 ---
 
 ## Benchmarks Included
 
-1. **[`CreateAndSwitchBenchmarks`](CreateAndSwitchBenchmarks.cs)** — Creates and immediately switches over 1,000,000 union values in a tight loop.
+1. **[`CreateAndSwitchBenchmarks`](CreateAndSwitchBenchmarks.cs)** — Creates and immediately switches over 1,000,000 Tier 1 / Reference union values in a tight loop.
 2. **[`ArrayFillAndSumBenchmarks`](ArrayFillAndSumBenchmarks.cs)** — Allocates, fills, and sums a `T[1_000_000]` array, exposing backing-store size, write-barrier cost, and GC pressure.
 3. **[`NonInlinedPassBenchmarks`](NonInlinedPassBenchmarks.cs)** — Passes 1,000,000 union values by value across `[MethodImpl(MethodImplOptions.NoInlining)]` boundaries, preventing JIT escape analysis from eliding boxes and exposing struct ABI copy cost.
+4. **[`HybridCreateAndSwitchBenchmarks`](HybridLayoutBenchmarks.cs)** — Creates and switches over 1,000,000 Tier 2 (`Guid`, `decimal`) and Tier 3 (`CustomPoint2D`) union values vs. built-in `union`.
+5. **[`HybridPassAndCopyBenchmarks`](HybridLayoutBenchmarks.cs)** — Traverses pre-populated `T[1_000_000]` arrays and passes Tier 2 (`Guid`, `decimal`) and Tier 3 (`CustomPoint2D`) unions across `[MethodImpl(MethodImplOptions.NoInlining)]` boundaries.
+6. **[`LayoutComparisonBenchmarks`](LayoutComparisonBenchmarks.cs)** — 3-way comparison (`BitCast` vs. `LayoutKind.Explicit` vs. built-in `union`) for `NumericValue` and `VectorValue`, plus RyuJIT disassembly (`--disasm`).
 
 ---
 
@@ -17,13 +20,14 @@
 Release configuration is required by BenchmarkDotNet:
 
 ```powershell
-# Run all 24 benchmarks
+# Run all suites
 dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj -- --filter *
 
 # Run a single suite
 dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj -- --filter *CreateAndSwitchBenchmarks*
 dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj -- --filter *ArrayFillAndSumBenchmarks*
 dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj -- --filter *NonInlinedPassBenchmarks*
+dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAspect.ValueUnions.Benchmarks.csproj -- --filter *Hybrid*
 ```
 
 *(Note: `BenchmarkDotNet 0.15.8` predates `RuntimeMoniker.Net11_0`, so [`BenchmarkConfig.cs`](BenchmarkConfig.cs) wraps `CsProjCoreToolchain` in `Net11OutOfProcessToolchain` to compile and run isolated out-of-process Release child binaries on `.NET 11.0` with `WarmupCount=3`, `IterationCount=8`, and `MemoryDiagnoser`.)*
@@ -45,24 +49,24 @@ dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAsp
 
 | Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
 |---|---:|---:|---:|---:|---:|
-| `IntOrBool` (`int \| bool`) | **1.012 ms** | 4.145 ms | **4.10x faster** | **0 B** | 24,000,000 B |
-| `NumericValue` (`int \| bool \| float`) | **2.757 ms** | 7.308 ms | **2.65x faster** | **0 B** | 24,000,000 B |
-| `IntOrString` (Mixed 50/50) | **1.640 ms** | 6.010 ms | **3.66x faster** | **0 B** | 12,000,000 B |
-| `IntOrString` (StringsOnly) | 1.812 ms | **1.553 ms** | 0.86x (`Builtin` 1.17x) | 0 B | 0 B |
+| `IntOrBool` (`int \| bool`) | **972.1 μs** | 4,222.7 μs | **4.34x faster** | **0 B** | 24,000,000 B |
+| `NumericValue` (`int \| bool \| float`) | **1,910.3 μs** | 4,553.0 μs | **2.38x faster** | **0 B** | 24,000,000 B |
+| `IntOrString` (Mixed 50/50) | **1,050.4 μs** | 3,653.1 μs | **3.48x faster** | **0 B** | 12,000,000 B |
+| `IntOrString` (StringsOnly) | 1,226.0 μs | **986.2 μs** | 0.80x (`Builtin` 1.24x) | 0 B | 0 B |
 
 <details>
 <summary>Full BenchmarkDotNet table — CreateAndSwitchBenchmarks</summary>
 
 | Method | Mean | Error | StdDev | Gen0 | Allocated |
 |---|---:|---:|---:|---:|---:|
-| `ValueUnion_IntOrBool` | 1.012 ms | 0.1137 ms | 0.0505 ms | - | - |
-| `BuiltinUnion_IntOrBool` | 4.145 ms | 0.4077 ms | 0.2133 ms | 3820.3125 | 24000000 B |
-| `ValueUnion_NumericValue` | 2.757 ms | 0.3213 ms | 0.1680 ms | - | - |
-| `BuiltinUnion_NumericValue` | 7.308 ms | 0.7291 ms | 0.3813 ms | 3812.5000 | 24000000 B |
-| `ValueUnion_IntOrString_Mixed` | 1.640 ms | 0.0763 ms | 0.0339 ms | - | - |
-| `BuiltinUnion_IntOrString_Mixed` | 6.010 ms | 0.6677 ms | 0.3492 ms | 1906.2500 | 12000000 B |
-| `ValueUnion_IntOrString_StringsOnly` | 1.812 ms | 0.0503 ms | 0.0223 ms | - | - |
-| `BuiltinUnion_IntOrString_StringsOnly` | 1.553 ms | 0.1117 ms | 0.0584 ms | - | - |
+| `ValueUnion_IntOrBool` | 972.1 μs | 16.63 μs | 8.70 μs | - | - |
+| `BuiltinUnion_IntOrBool` | 4,222.7 μs | 206.04 μs | 107.76 μs | 3820.3125 | 24000000 B |
+| `ValueUnion_NumericValue` | 1,910.3 μs | 48.50 μs | 25.37 μs | - | - |
+| `BuiltinUnion_NumericValue` | 4,553.0 μs | 161.82 μs | 71.85 μs | 3820.3125 | 24000000 B |
+| `ValueUnion_IntOrString_Mixed` | 1,050.4 μs | 34.18 μs | 17.88 μs | - | - |
+| `BuiltinUnion_IntOrString_Mixed` | 3,653.1 μs | 108.39 μs | 48.13 μs | 1910.1563 | 12000000 B |
+| `ValueUnion_IntOrString_StringsOnly` | 1,226.0 μs | 51.42 μs | 26.89 μs | - | - |
+| `BuiltinUnion_IntOrString_StringsOnly` | 986.2 μs | 21.89 μs | 9.72 μs | - | - |
 
 </details>
 
@@ -72,24 +76,24 @@ dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAsp
 
 | Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
 |---|---:|---:|---:|---:|---:|
-| `IntOrBool_Array` | **2.665 ms** | 69.243 ms | **25.98x faster** | **7.63 MB** | 30.52 MB |
-| `NumericValue_Array` | **4.514 ms** | 66.402 ms | **14.71x faster** | **7.63 MB** | 30.52 MB |
-| `IntOrString_Mixed_Array` | **6.962 ms** | 44.251 ms | **6.36x faster** | **15.26 MB** | 19.07 MB |
-| `IntOrString_StringsOnly_Array` | 8.365 ms | **4.578 ms** | 0.55x (`Builtin` 1.83x) | 15.26 MB | **7.63 MB** |
+| `IntOrBool_Array` | **2.651 ms** | 71.556 ms | **26.99x faster** | **7.63 MB** | 30.52 MB |
+| `NumericValue_Array` | **4.080 ms** | 69.238 ms | **16.97x faster** | **7.63 MB** | 30.52 MB |
+| `IntOrString_Mixed_Array` | **7.559 ms** | 36.618 ms | **4.84x faster** | **15.26 MB** | 19.07 MB |
+| `IntOrString_StringsOnly_Array` | 7.043 ms | **4.073 ms** | 0.58x (`Builtin` 1.73x) | 15.26 MB | **7.63 MB** |
 
 <details>
 <summary>Full BenchmarkDotNet table — ArrayFillAndSumBenchmarks</summary>
 
 | Method | Mean | Error | StdDev | Gen0 | Gen1 | Gen2 | Allocated |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `ValueUnion_IntOrBool_Array` | 2.665 ms | 0.1646 ms | 0.0731 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
-| `BuiltinUnion_IntOrBool_Array` | 69.243 ms | 3.5943 ms | 1.8799 ms | 4875.0000 | 3250.0000 | 1125.0000 | 30.52 MB |
-| `ValueUnion_NumericValue_Array` | 4.514 ms | 0.6935 ms | 0.3627 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
-| `BuiltinUnion_NumericValue_Array` | 66.402 ms | 6.1416 ms | 3.2122 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
-| `ValueUnion_IntOrString_Mixed_Array` | 6.962 ms | 0.8489 ms | 0.4440 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
-| `BuiltinUnion_IntOrString_Mixed_Array` | 44.251 ms | 6.7660 ms | 3.5387 ms | 2700.0000 | 1800.0000 | 800.0000 | 19.07 MB |
-| `ValueUnion_IntOrString_StringsOnly_Array` | 8.365 ms | 2.3823 ms | 1.2460 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
-| `BuiltinUnion_IntOrString_StringsOnly_Array` | 4.578 ms | 0.4050 ms | 0.2118 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
+| `ValueUnion_IntOrBool_Array` | 2.651 ms | 0.2914 ms | 0.1524 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
+| `BuiltinUnion_IntOrBool_Array` | 71.556 ms | 4.7204 ms | 2.0959 ms | 4875.0000 | 3250.0000 | 1125.0000 | 30.52 MB |
+| `ValueUnion_NumericValue_Array` | 4.080 ms | 0.2589 ms | 0.1354 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
+| `BuiltinUnion_NumericValue_Array` | 69.238 ms | 6.2434 ms | 3.2654 ms | 4714.2857 | 3000.0000 | 1000.0000 | 30.52 MB |
+| `ValueUnion_IntOrString_Mixed_Array` | 7.559 ms | 0.7788 ms | 0.4073 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
+| `BuiltinUnion_IntOrString_Mixed_Array` | 36.618 ms | 3.7477 ms | 1.9601 ms | 2750.0000 | 2000.0000 | 875.0000 | 19.07 MB |
+| `ValueUnion_IntOrString_StringsOnly_Array` | 7.043 ms | 0.3890 ms | 0.2035 ms | 500.0000 | 500.0000 | 500.0000 | 15.26 MB |
+| `BuiltinUnion_IntOrString_StringsOnly_Array` | 4.073 ms | 0.2565 ms | 0.1341 ms | 500.0000 | 500.0000 | 500.0000 | 7.63 MB |
 
 </details>
 
@@ -99,24 +103,68 @@ dotnet run -c Release --project benchmarks/AnAspect.ValueUnions.Benchmarks/AnAsp
 
 | Case | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
 |---|---:|---:|---:|---:|---:|
-| `IntOrBool_NoInline` | **3.513 ms** | 8.025 ms | **2.28x faster** | **0 B** | 24,000,000 B |
-| `NumericValue_NoInline` | **4.465 ms** | 8.761 ms | **1.96x faster** | **0 B** | 24,000,000 B |
-| `IntOrString_Mixed_NoInline` | **3.508 ms** | 5.362 ms | **1.53x faster** | **0 B** | 12,000,000 B |
-| `IntOrString_StringsOnly_NoInline` | 4.026 ms | **3.402 ms** | 0.84x (`Builtin` 1.18x) | 0 B | 0 B |
+| `IntOrBool_NoInline` | **2.740 ms** | 5.207 ms | **1.90x faster** | **0 B** | 24,000,000 B |
+| `NumericValue_NoInline` | **3.209 ms** | 5.978 ms | **1.86x faster** | **0 B** | 24,000,000 B |
+| `IntOrString_Mixed_NoInline` | **2.529 ms** | 3.535 ms | **1.40x faster** | **0 B** | 12,000,000 B |
+| `IntOrString_StringsOnly_NoInline` | 2.849 ms | **2.219 ms** | 0.78x (`Builtin` 1.28x) | 0 B | 0 B |
 
 <details>
 <summary>Full BenchmarkDotNet table — NonInlinedPassBenchmarks</summary>
 
 | Method | Mean | Error | StdDev | Gen0 | Allocated |
 |---|---:|---:|---:|---:|---:|
-| `ValueUnion_IntOrBool_NoInline` | 3.513 ms | 0.1021 ms | 0.0453 ms | - | - |
-| `BuiltinUnion_IntOrBool_NoInline` | 8.025 ms | 0.0758 ms | 0.0270 ms | 3820.3125 | 24000000 B |
-| `ValueUnion_NumericValue_NoInline` | 4.465 ms | 0.2718 ms | 0.1421 ms | - | - |
-| `BuiltinUnion_NumericValue_NoInline` | 8.761 ms | 0.9195 ms | 0.4083 ms | 3812.5000 | 24000000 B |
-| `ValueUnion_IntOrString_Mixed_NoInline` | 3.508 ms | 0.1901 ms | 0.0844 ms | - | - |
-| `BuiltinUnion_IntOrString_Mixed_NoInline` | 5.362 ms | 0.3252 ms | 0.1701 ms | 1906.2500 | 12000000 B |
-| `ValueUnion_IntOrString_StringsOnly_NoInline` | 4.026 ms | 0.3028 ms | 0.1344 ms | - | - |
-| `BuiltinUnion_IntOrString_StringsOnly_NoInline` | 3.402 ms | 0.4660 ms | 0.2437 ms | - | - |
+| `ValueUnion_IntOrBool_NoInline` | 2.740 ms | 0.1951 ms | 0.1020 ms | - | - |
+| `BuiltinUnion_IntOrBool_NoInline` | 5.207 ms | 0.2066 ms | 0.1080 ms | 3820.3125 | 24000000 B |
+| `ValueUnion_NumericValue_NoInline` | 3.209 ms | 0.0887 ms | 0.0464 ms | - | - |
+| `BuiltinUnion_NumericValue_NoInline` | 5.978 ms | 0.1435 ms | 0.0751 ms | 3820.3125 | 24000000 B |
+| `ValueUnion_IntOrString_Mixed_NoInline` | 2.529 ms | 0.0379 ms | 0.0198 ms | - | - |
+| `BuiltinUnion_IntOrString_Mixed_NoInline` | 3.535 ms | 0.1123 ms | 0.0587 ms | 1910.1563 | 12000000 B |
+| `ValueUnion_IntOrString_StringsOnly_NoInline` | 2.849 ms | 0.0834 ms | 0.0370 ms | - | - |
+| `BuiltinUnion_IntOrString_StringsOnly_NoInline` | 2.219 ms | 0.0844 ms | 0.0441 ms | - | - |
+
+</details>
+
+---
+
+### (d) Hybrid Layout Benchmarks (`Guid`, `decimal`, Custom Unmanaged Struct vs. Built-in `union`)
+
+Tests v0.2.0 **Tier 2** (`GuidOrInt`, `DecimalOrInt` — 24 B, `_bits0`/`_bits1` via `Unsafe.BitCast`, no `LayoutKind.Explicit`) and **Tier 3** (`CustomPointOrInt` — 16 B, nested `LayoutKind.Explicit` `Payload` for `CustomPoint2D`).
+
+#### Create + Switch (`HybridCreateAndSwitchBenchmarks`, `1,000,000` Iterations)
+
+| Case | Tier | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | `ValueUnion` Alloc | `BuiltinUnion` Alloc |
+|---|---|---:|---:|---:|---:|---:|
+| `GuidOrInt` (`Guid \| int`) | Tier 2 (16B) | **929.2 μs** | 3,995.8 μs | **4.30x faster** | **0 B** | 28,000,000 B |
+| `DecimalOrInt` (`decimal \| int`) | Tier 2 (16B) | 16,357.4 μs | **11,158.4 μs** | 0.68x (`Builtin` 1.47x) | **0 B** | 32,000,000 B |
+| `CustomStructOrInt` (`CustomPoint2D \| int`) | Tier 3 (Explicit) | **976.4 μs** | 4,907.4 μs | **5.03x faster** | **0 B** | 24,000,000 B |
+
+#### Non-Inlined Array Pass (`HybridPassAndCopyBenchmarks`, `1,000,000` Elements)
+
+| Case | Tier | `ValueUnion` Mean | `BuiltinUnion` Mean | Speedup | Allocated |
+|---|---|---:|---:|---:|---:|
+| `GuidOrInt_Pass` | Tier 2 (16B) | **3.543 ms** | 5.840 ms | **1.65x faster** | **0 B** |
+| `DecimalOrInt_Pass` | Tier 2 (16B) | 17.053 ms | **14.008 ms** | 0.82x (`Builtin` 1.22x) | **0 B** |
+| `CustomStructOrInt_Pass` | Tier 3 (Explicit) | **2.364 ms** | 5.188 ms | **2.19x faster** | **0 B** |
+
+*(Note: `DecimalOrInt` eliminates 32 MB of boxing, yet `decimal` arithmetic plus copying a 24-byte struct by value is slower than passing an 8-byte boxed reference when Gen0 boxes never survive—demonstrating why `VU006` warns on `>8B` value payloads.)*
+
+<details>
+<summary>Full BenchmarkDotNet tables — HybridCreateAndSwitchBenchmarks &amp; HybridPassAndCopyBenchmarks</summary>
+
+| Method | Mean | Error | StdDev | Gen0 | Allocated |
+|---|---:|---:|---:|---:|---:|
+| `ValueUnion_GuidOrInt` | 929.2 μs | 17.49 μs | 7.77 μs | - | - |
+| `BuiltinUnion_GuidOrInt` | 3,995.8 μs | 284.09 μs | 148.58 μs | 4460.9375 | 28000000 B |
+| `ValueUnion_DecimalOrInt` | 16,357.4 μs | 661.87 μs | 236.03 μs | - | - |
+| `BuiltinUnion_DecimalOrInt` | 11,158.4 μs | 740.91 μs | 387.51 μs | 5093.7500 | 32000000 B |
+| `ValueUnion_CustomStructOrInt` | 976.4 μs | 13.55 μs | 6.02 μs | - | - |
+| `BuiltinUnion_CustomStructOrInt` | 4,907.4 μs | 399.45 μs | 208.92 μs | 3820.3125 | 24000000 B |
+| `ValueUnion_GuidOrInt_Pass` | 3.543 ms | 0.1096 ms | 0.0573 ms | - | - |
+| `BuiltinUnion_GuidOrInt_Pass` | 5.840 ms | 0.2137 ms | 0.1118 ms | - | - |
+| `ValueUnion_DecimalOrInt_Pass` | 17.053 ms | 0.8284 ms | 0.4333 ms | - | - |
+| `BuiltinUnion_DecimalOrInt_Pass` | 14.008 ms | 1.1799 ms | 0.6171 ms | - | - |
+| `ValueUnion_CustomStructOrInt_Pass` | 2.364 ms | 0.2300 ms | 0.1021 ms | - | - |
+| `BuiltinUnion_CustomStructOrInt_Pass` | 5.188 ms | 0.5720 ms | 0.2992 ms | - | - |
 
 </details>
 
