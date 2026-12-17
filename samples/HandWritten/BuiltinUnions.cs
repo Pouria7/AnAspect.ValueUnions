@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace AnAspect.ValueUnions;
 
 /// <summary>
@@ -9,3 +11,5 @@ public union BuiltinIntOrBool(int, bool);
 public union BuiltinNumericValue(int, bool, float);
 
 public union BuiltinIntOrString(int, string);
+
+public union BuiltinVectorValue(int, bool, float, Vector3);
