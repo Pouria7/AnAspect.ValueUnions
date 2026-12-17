@@ -44,8 +44,6 @@ string text = n.Match(i => $"{i}", b => $"{b}", f => $"{f}");
 
 ## Benchmark Highlights (`.NET 11.0.1`, 1M items)
 
-- `IntOrBool` (`int | bool`): **972.1 μs** vs `4,222.7 μs` (**4.34x faster**, **0 B** vs `24 MB` allocated)
-- `GuidOrInt` (`Guid | int`): **929.2 μs** vs `3,995.8 μs` (**4.30x faster**, **0 B** vs `28 MB` allocated)
-- `CustomStructOrInt` (`CustomPoint2D | int`): **976.4 μs** vs `4,907.4 μs` (**5.03x faster**, **0 B** vs `24 MB` allocated)
+![AnAspect.ValueUnions v0.2.0 Benchmark Highlights](https://raw.githubusercontent.com/Pouria7/AnAspect.ValueUnions/master/assets/benchmarks/v0.2.0-benchmarks.png)
 
 Full documentation, diagnostics (`VU001`–`VU006`), memory layouts, and benchmarks: **[github.com/Pouria7/AnAspect.ValueUnions](https://github.com/Pouria7/AnAspect.ValueUnions)**

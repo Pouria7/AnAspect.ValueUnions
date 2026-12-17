@@ -97,20 +97,9 @@ AnAspect.ValueUnions (v0.2.0)
 
 ## Benchmark Highlights (`.NET 11.0.1`, Release)
 
-Measured with `BenchmarkDotNet v0.15.8` (1,000,000 iterations/elements on Windows 11, Intel Core i7-1165G7, `.NET SDK 11.0.101`). Full tables (`ArrayFillAndSum`, `NonInlinedPass`, `LayoutComparison`, RyuJIT disasm, Error/StdDev/GC) live in [`benchmarks/AnAspect.ValueUnions.Benchmarks/README.md`](benchmarks/AnAspect.ValueUnions.Benchmarks/README.md).
+![AnAspect.ValueUnions v0.2.0 Benchmark Highlights](assets/benchmarks/v0.2.0-benchmarks.png)
 
-| Benchmark (Create + Switch, 1M items) | Tier | `ValueUnion` | Built-in C# 15 `union` | Speedup | `ValueUnion` Alloc | `Builtin` Alloc |
-|---|---|---:|---:|---:|---:|---:|
-| `IntOrBool` (`int \| bool`) | Tier 1 | **972.1 μs** | 4,222.7 μs | **4.34x faster** | **0 B** | 24.0 MB |
-| `NumericValue` (`int \| bool \| float`) | Tier 1 | **1,910.3 μs** | 4,553.0 μs | **2.38x faster** | **0 B** | 24.0 MB |
-| `IntOrString` (Mixed 50/50) | Tier 1 + Ref | **1,050.4 μs** | 3,653.1 μs | **3.48x faster** | **0 B** | 12.0 MB |
-| `GuidOrInt` (`Guid \| int`) | Tier 2 (16B) | **929.2 μs** | 3,995.8 μs | **4.30x faster** | **0 B** | 28.0 MB |
-| `CustomStructOrInt` (`CustomPoint2D \| int`) | Tier 3 (Explicit) | **976.4 μs** | 4,907.4 μs | **5.03x faster** | **0 B** | 24.0 MB |
-| `DecimalOrInt` (`decimal \| int`) | Tier 2 (16B) | 16,357.4 μs | **11,158.4 μs** | 0.68x (`Builtin` 1.47x) | **0 B** | 32.0 MB |
-| `IntOrString` (StringsOnly) | Ref-only path | 1,226.0 μs | **986.2 μs** | 0.80x (`Builtin` 1.24x) | 0 B | 0 B |
-
-- **Retained arrays (`T[1_000_000]`):** `IntOrBool` runs **26.99x faster** (`2.651 ms` vs `71.556 ms`, `7.63 MB` vs `30.52 MB`) and `NumericValue` runs **16.97x faster** (`4.080 ms` vs `69.238 ms`) by avoiding 1M boxed heap objects and GC write barriers.
-- **Honest trade-off:** `DecimalOrInt` eliminates 32 MB of boxing, yet `decimal` math + copying a 24-byte struct by value is slower than an 8-byte boxed reference when Gen0 boxes do not survive—which is why `VU006` warns on `>8B` payloads.
+Full tables (`ArrayFillAndSum`, `NonInlinedPass`, `HybridPassAndCopy`, 3-way `LayoutComparison`, RyuJIT disassembly, and Error/StdDev/GC columns): **[`benchmarks/AnAspect.ValueUnions.Benchmarks/README.md`](benchmarks/AnAspect.ValueUnions.Benchmarks/README.md)**
 
 ---
 
