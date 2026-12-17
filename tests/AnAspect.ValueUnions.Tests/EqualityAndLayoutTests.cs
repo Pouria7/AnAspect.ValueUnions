@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace AnAspect.ValueUnions.Tests;
@@ -9,13 +10,17 @@ public class EqualityAndLayoutTests
     {
         Assert.Equal(8, Unsafe.SizeOf<IntOrBool>());
         Assert.Equal(8, Unsafe.SizeOf<NumericValue>());
+        Assert.Equal(8, Unsafe.SizeOf<ExplicitNumericValue>());
         Assert.Equal(16, Unsafe.SizeOf<IntOrString>());
+        Assert.Equal(16, Unsafe.SizeOf<VectorValue>());
+        Assert.Equal(16, Unsafe.SizeOf<ExplicitVectorValue>());
 
         // Built-in C# 15 unions store a single object? reference (8 bytes on 64-bit),
-        // excluding the 24-byte heap box for every value-type instance.
+        // excluding the heap box for every value-type instance.
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BuiltinIntOrBool>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BuiltinNumericValue>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BuiltinIntOrString>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BuiltinVectorValue>());
     }
 
     [Fact]
@@ -23,6 +28,9 @@ public class EqualityAndLayoutTests
     {
         Assert.Equal(8, SizeOfUnmanaged<IntOrBool>());
         Assert.Equal(8, SizeOfUnmanaged<NumericValue>());
+        Assert.Equal(8, SizeOfUnmanaged<ExplicitNumericValue>());
+        Assert.Equal(16, SizeOfUnmanaged<VectorValue>());
+        Assert.Equal(16, SizeOfUnmanaged<ExplicitVectorValue>());
     }
 
     private static int SizeOfUnmanaged<T>() where T : unmanaged => Unsafe.SizeOf<T>();
@@ -126,5 +134,63 @@ public class EqualityAndLayoutTests
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
         Assert.NotEqual(a, c);
+    }
+
+    [Fact]
+    public void ExplicitNumericValue_SignedZeroAndNaN_MatchFloatEqualityAndHashCode()
+    {
+        float posZero = 0.0f;
+        float negZero = -0.0f;
+        float canonicalNaN = float.NaN;
+        float payloadNaN = BitConverter.UInt32BitsToSingle(0x7FC0_0001u);
+
+        ExplicitNumericValue pz = posZero;
+        ExplicitNumericValue nz = negZero;
+        Assert.True(pz.Equals(nz));
+        Assert.True(pz == nz);
+        Assert.False(pz != nz);
+        Assert.Equal(pz.GetHashCode(), nz.GetHashCode());
+
+        ExplicitNumericValue n1 = canonicalNaN;
+        ExplicitNumericValue n2 = payloadNaN;
+        Assert.True(n1.Equals(n2));
+        Assert.Equal(n1.GetHashCode(), n2.GetHashCode());
+    }
+
+    [Fact]
+    public void VectorUnions_EqualityAndHashCode_WorkForScalarsAndVectors()
+    {
+        VectorValue v1 = new Vector3(1.5f, 0.0f, -3.25f);
+        VectorValue v2 = new Vector3(1.5f, -0.0f, -3.25f);
+        VectorValue v3 = new Vector3(1.5f, 2.0f, -3.25f);
+
+        Assert.True(v1.Equals(v2));
+        Assert.True(v1 == v2);
+        Assert.Equal(v1.GetHashCode(), v2.GetHashCode());
+        Assert.NotEqual(v1, v3);
+
+        ExplicitVectorValue ev1 = new Vector3(1.5f, 0.0f, -3.25f);
+        ExplicitVectorValue ev2 = new Vector3(1.5f, -0.0f, -3.25f);
+        ExplicitVectorValue ev3 = new Vector3(1.5f, 2.0f, -3.25f);
+
+        Assert.True(ev1.Equals(ev2));
+        Assert.True(ev1 == ev2);
+        Assert.Equal(ev1.GetHashCode(), ev2.GetHashCode());
+        Assert.NotEqual(ev1, ev3);
+
+        // Different tags with identical zero bit patterns must not compare equal.
+        Assert.NotEqual((VectorValue)0, (VectorValue)false);
+        Assert.NotEqual((VectorValue)0, (VectorValue)0.0f);
+        Assert.NotEqual((VectorValue)0.0f, (VectorValue)Vector3.Zero);
+        Assert.NotEqual(default(VectorValue), (VectorValue)0);
+
+        Assert.NotEqual((ExplicitVectorValue)0, (ExplicitVectorValue)false);
+        Assert.NotEqual((ExplicitVectorValue)0, (ExplicitVectorValue)0.0f);
+        Assert.NotEqual((ExplicitVectorValue)0.0f, (ExplicitVectorValue)Vector3.Zero);
+        Assert.NotEqual(default(ExplicitVectorValue), (ExplicitVectorValue)0);
+
+        Assert.NotEqual((ExplicitNumericValue)0, (ExplicitNumericValue)false);
+        Assert.NotEqual((ExplicitNumericValue)0, (ExplicitNumericValue)0.0f);
+        Assert.NotEqual(default(ExplicitNumericValue), (ExplicitNumericValue)0);
     }
 }

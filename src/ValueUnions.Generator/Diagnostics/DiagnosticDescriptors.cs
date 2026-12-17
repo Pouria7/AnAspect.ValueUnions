@@ -30,11 +30,11 @@ namespace ValueUnions.Generator.Diagnostics
         public static readonly DiagnosticDescriptor UnsupportedCaseType = new DiagnosticDescriptor(
             id: "VU003",
             title: "Unsupported ValueUnion case type",
-            messageFormat: "Case type '{0}' on '{1}' is unsupported in v0.1: {2}",
+            messageFormat: "Case type '{0}' on '{1}' is unsupported: {2}",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            description: "ValueUnions v0.1 supports unmanaged primitives, enums, bool, char, Half, and reference types (string, classes, interfaces, arrays, delegates).",
+            description: "ValueUnions supports unmanaged primitives, enums, bool, char, Half, unmanaged structs, and reference types (string, classes, interfaces, arrays, delegates). Managed structs, ref structs, Nullable<T>, pointers, dynamic, and unbound generics are not supported.",
             helpLinkUri: HelpLinkBase + "vu003");
 
         public static readonly DiagnosticDescriptor AllReferenceCases = new DiagnosticDescriptor(
@@ -56,5 +56,15 @@ namespace ValueUnions.Generator.Diagnostics
             isEnabledByDefault: true,
             description: "A union should typically declare between 2 and 8 case types.",
             helpLinkUri: HelpLinkBase + "vu005");
+
+        public static readonly DiagnosticDescriptor PerformanceLayoutFallback = new DiagnosticDescriptor(
+            id: "VU006",
+            title: "Union uses larger or explicit-layout storage",
+            messageFormat: "Union '{0}' uses {1} due to case type(s): {2}. {3} Set SuppressPerformanceWarnings = true on [ValueUnion] to suppress this warning.",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            description: "Unions containing unknown custom unmanaged structs fall back to a nested LayoutKind.Explicit Payload (inhibiting JIT struct promotion), and unions with >8-byte value payloads require a wider 16-byte+ payload (increasing copy/ABI cost).",
+            helpLinkUri: HelpLinkBase + "vu006");
     }
 }

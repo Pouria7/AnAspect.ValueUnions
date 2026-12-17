@@ -23,6 +23,8 @@ namespace ValueUnions.Generator.Emission
                 sb.AppendLine("{");
             }
 
+            EmitPerformanceXmlDoc(sb, model, indent);
+
             if (model.IsUnionMode)
             {
                 sb.Append(indent).AppendLine("[global::System.Runtime.CompilerServices.Union]");
@@ -55,7 +57,7 @@ namespace ValueUnions.Generator.Emission
                 ClassicMemberEmitter.Emit(sb, model, bodyIndent);
             }
 
-            EmitUnsafeBitCastHelpers(sb, model, bodyIndent);
+            EmitHelpers(sb, model, bodyIndent);
 
             sb.Append(indent).AppendLine("}");
 
@@ -67,6 +69,73 @@ namespace ValueUnions.Generator.Emission
             context.AddSource($"{model.HintName}.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
         }
 
+        private static void EmitPerformanceXmlDoc(StringBuilder sb, UnionModel model, string indent)
+        {
+            if (!model.HasPerformanceWarning)
+            {
+                return;
+            }
+
+            var caseListBuilder = new StringBuilder();
+            for (int i = 0; i < model.PerformanceWarningCases.Count; i++)
+            {
+                if (i > 0)
+                {
+                    caseListBuilder.Append(", ");
+                }
+
+                caseListBuilder.Append("<c>");
+                AppendXmlEscaped(caseListBuilder, model.PerformanceWarningCases[i]);
+                caseListBuilder.Append("</c>");
+            }
+
+            string caseList = caseListBuilder.ToString();
+
+            if (model.PayloadKind == PayloadKind.ExplicitStruct)
+            {
+                sb.Append(indent).AppendLine("/// <summary>");
+                sb.Append(indent).Append("/// Value union using a nested <c>LayoutKind.Explicit</c> <c>Payload</c> struct because of custom unmanaged case(s): ").Append(caseList).AppendLine(".");
+                sb.Append(indent).AppendLine("/// </summary>");
+                sb.Append(indent).AppendLine("/// <remarks>");
+                sb.Append(indent).AppendLine("/// <c>LayoutKind.Explicit</c> can inhibit JIT struct promotion and enregistration compared to primitive <c>_bits</c> unions.");
+                sb.Append(indent).AppendLine("/// Set <c>SuppressPerformanceWarnings = true</c> on <c>[ValueUnion]</c> to suppress this warning.");
+                sb.Append(indent).AppendLine("/// </remarks>");
+            }
+            else if (model.PayloadKind == PayloadKind.UInt128)
+            {
+                sb.Append(indent).AppendLine("/// <summary>");
+                sb.Append(indent).Append("/// Value union using a 16-byte value payload (&gt;8 bytes) because of case(s): ").Append(caseList).AppendLine(".");
+                sb.Append(indent).AppendLine("/// </summary>");
+                sb.Append(indent).AppendLine("/// <remarks>");
+                sb.Append(indent).AppendLine("/// Payloads larger than 8 bytes increase struct size (24+ bytes) and copy/ABI overhead.");
+                sb.Append(indent).AppendLine("/// Set <c>SuppressPerformanceWarnings = true</c> on <c>[ValueUnion]</c> to suppress this warning.");
+                sb.Append(indent).AppendLine("/// </remarks>");
+            }
+        }
+
+        private static void AppendXmlEscaped(StringBuilder sb, string value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                switch (ch)
+                {
+                    case '&':
+                        sb.Append("&amp;");
+                        break;
+                    case '<':
+                        sb.Append("&lt;");
+                        break;
+                    case '>':
+                        sb.Append("&gt;");
+                        break;
+                    default:
+                        sb.Append(ch);
+                        break;
+                }
+            }
+        }
+
         private static void EmitTagsAndFields(StringBuilder sb, UnionModel model, string bodyIndent)
         {
             sb.Append(bodyIndent).AppendLine("private const byte TagEmpty = 0;");
@@ -76,18 +145,73 @@ namespace ValueUnions.Generator.Emission
             }
 
             sb.AppendLine();
+
+            if (model.PayloadKind == PayloadKind.ExplicitStruct)
+            {
+                EmitExplicitPayloadStruct(sb, model, bodyIndent);
+            }
+
             if (model.HasReferenceCase)
             {
                 sb.Append(bodyIndent).AppendLine("private readonly object? _ref;");
             }
 
-            if (model.PayloadKind != PayloadKind.None)
+            switch (model.PayloadKind)
             {
-                string bitsType = model.PayloadKind == PayloadKind.UInt64 ? "ulong" : "uint";
-                sb.Append(bodyIndent).Append("private readonly ").Append(bitsType).AppendLine(" _bits;");
+                case PayloadKind.UInt32:
+                    sb.Append(bodyIndent).AppendLine("private readonly uint _bits;");
+                    break;
+                case PayloadKind.UInt64:
+                    sb.Append(bodyIndent).AppendLine("private readonly ulong _bits;");
+                    break;
+                case PayloadKind.UInt128:
+                    sb.Append(bodyIndent).AppendLine("private readonly ulong _bits0;");
+                    sb.Append(bodyIndent).AppendLine("private readonly ulong _bits1;");
+                    break;
+                case PayloadKind.ExplicitStruct:
+                    sb.Append(bodyIndent).AppendLine("private readonly Payload _payload;");
+                    break;
             }
 
             sb.Append(bodyIndent).AppendLine("private readonly byte _tag;");
+            sb.AppendLine();
+        }
+
+        private static void EmitExplicitPayloadStruct(StringBuilder sb, UnionModel model, string bodyIndent)
+        {
+            string innerIndent = bodyIndent + "    ";
+            sb.Append(bodyIndent).AppendLine("[global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit)]");
+            sb.Append(bodyIndent).AppendLine("private readonly struct Payload");
+            sb.Append(bodyIndent).AppendLine("{");
+
+            foreach (CaseModel c in model.Cases)
+            {
+                if (c.IsReference)
+                {
+                    continue;
+                }
+
+                sb.Append(innerIndent).AppendLine("[global::System.Runtime.InteropServices.FieldOffset(0)]");
+                sb.Append(innerIndent).Append("public readonly ").Append(c.TypeName).Append(' ').Append(c.PayloadFieldName).AppendLine(";");
+                sb.AppendLine();
+            }
+
+            foreach (CaseModel c in model.Cases)
+            {
+                if (c.IsReference)
+                {
+                    continue;
+                }
+
+                sb.Append(innerIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                sb.Append(innerIndent).Append("public Payload(").Append(c.TypeName).AppendLine(" value) : this()");
+                sb.Append(innerIndent).AppendLine("{");
+                sb.Append(innerIndent).Append("    ").Append(c.PayloadFieldName).AppendLine(" = value;");
+                sb.Append(innerIndent).AppendLine("}");
+                sb.AppendLine();
+            }
+
+            sb.Append(bodyIndent).AppendLine("}");
             sb.AppendLine();
         }
 
@@ -101,9 +225,19 @@ namespace ValueUnions.Generator.Emission
 
                 if (c.IsReference)
                 {
-                    if (model.PayloadKind != PayloadKind.None)
+                    switch (model.PayloadKind)
                     {
-                        sb.Append(bodyIndent).AppendLine("    _bits = 0;");
+                        case PayloadKind.UInt32:
+                        case PayloadKind.UInt64:
+                            sb.Append(bodyIndent).AppendLine("    _bits = 0;");
+                            break;
+                        case PayloadKind.UInt128:
+                            sb.Append(bodyIndent).AppendLine("    _bits0 = 0;");
+                            sb.Append(bodyIndent).AppendLine("    _bits1 = 0;");
+                            break;
+                        case PayloadKind.ExplicitStruct:
+                            sb.Append(bodyIndent).AppendLine("    _payload = default;");
+                            break;
                     }
 
                     sb.Append(bodyIndent).AppendLine("    if (value is not null)");
@@ -124,7 +258,30 @@ namespace ValueUnions.Generator.Emission
                         sb.Append(bodyIndent).AppendLine("    _ref = null;");
                     }
 
-                    sb.Append(bodyIndent).Append("    _bits = ").Append(PayloadBitExpressions.GetWriteExpression(c, model)).AppendLine(";");
+                    switch (model.PayloadKind)
+                    {
+                        case PayloadKind.ExplicitStruct:
+                            sb.Append(bodyIndent).AppendLine("    _payload = new Payload(value);");
+                            break;
+                        case PayloadKind.UInt128:
+                            if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize > 8)
+                            {
+                                string writeExpr = PayloadBitExpressions.GetWriteExpression(c, model);
+                                sb.Append(bodyIndent).Append("    Bits128 bits = ").Append(writeExpr).AppendLine(";");
+                                sb.Append(bodyIndent).AppendLine("    _bits0 = bits.Lo;");
+                                sb.Append(bodyIndent).AppendLine("    _bits1 = bits.Hi;");
+                            }
+                            else
+                            {
+                                sb.Append(bodyIndent).Append("    _bits0 = ").Append(PayloadBitExpressions.GetWriteExpression(c, model)).AppendLine(";");
+                                sb.Append(bodyIndent).AppendLine("    _bits1 = 0;");
+                            }
+                            break;
+                        default:
+                            sb.Append(bodyIndent).Append("    _bits = ").Append(PayloadBitExpressions.GetWriteExpression(c, model)).AppendLine(";");
+                            break;
+                    }
+
                     sb.Append(bodyIndent).Append("    _tag = ").Append(c.TagName).AppendLine(";");
                 }
 
@@ -148,7 +305,7 @@ namespace ValueUnions.Generator.Emission
             {
                 string expr = c.IsReference
                     ? "_ref"
-                    : PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                    : PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                 sb.Append(bodyIndent).Append("    ").Append(c.TagName).Append(" => ").Append(expr).AppendLine(",");
             }
             sb.Append(bodyIndent).AppendLine("    _ => null,");
@@ -185,7 +342,7 @@ namespace ValueUnions.Generator.Emission
                     sb.Append(bodyIndent).AppendLine("{");
                     sb.Append(bodyIndent).Append("    if (_tag == ").Append(c.TagName).AppendLine(")");
                     sb.Append(bodyIndent).AppendLine("    {");
-                    string readExpr = PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                    string readExpr = PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                     sb.Append(bodyIndent).Append("        value = ").Append(readExpr).AppendLine(";");
                     sb.Append(bodyIndent).AppendLine("        return true;");
                     sb.Append(bodyIndent).AppendLine("    }");
@@ -201,7 +358,7 @@ namespace ValueUnions.Generator.Emission
 
         private static void EmitEquality(StringBuilder sb, UnionModel model, string bodyIndent)
         {
-            if (model.HasReferenceCase || model.HasFloatingPointCase)
+            if (model.NeedsEqualitySwitch)
             {
                 sb.Append(bodyIndent).Append("public bool Equals(").Append(model.Name).AppendLine(" other)");
                 sb.Append(bodyIndent).AppendLine("{");
@@ -229,24 +386,33 @@ namespace ValueUnions.Generator.Emission
                                 .Append(c.TypeName).AppendLine(")other._ref!),");
                         }
                     }
-                    else if (c.IsFloatingPoint)
+                    else if (c.UsesEqualityComparer)
                     {
-                        string leftRead = PayloadBitExpressions.GetReadExpression(c, "_bits", model);
-                        string rightRead = PayloadBitExpressions.GetReadExpression(c, "other._bits", model);
+                        string leftRead = PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
+                        string rightRead = PayloadBitExpressions.GetReadExpression(c, "other.", model);
                         sb.Append(bodyIndent).Append("        ").Append(c.TagName)
                             .Append(" => global::System.Collections.Generic.EqualityComparer<").Append(c.TypeName)
                             .Append(">.Default.Equals(").Append(leftRead).Append(", ").Append(rightRead).AppendLine("),");
                     }
+                    else if (model.PayloadKind == PayloadKind.ExplicitStruct)
+                    {
+                        sb.Append(bodyIndent).Append("        ").Append(c.TagName)
+                            .Append(" => _payload.").Append(c.PayloadFieldName)
+                            .Append(" == other._payload.").Append(c.PayloadFieldName).AppendLine(",");
+                    }
                 }
 
-                string defaultArm = model.PayloadKind != PayloadKind.None
-                    ? "        _ => _bits == other._bits,"
-                    : "        _ => true,";
+                string defaultArm = model.PayloadKind switch
+                {
+                    PayloadKind.UInt32 or PayloadKind.UInt64 => "        _ => _bits == other._bits,",
+                    PayloadKind.UInt128 => "        _ => _bits0 == other._bits0 && _bits1 == other._bits1,",
+                    _ => "        _ => true,",
+                };
                 sb.Append(bodyIndent).AppendLine(defaultArm);
                 sb.Append(bodyIndent).AppendLine("    };");
                 sb.Append(bodyIndent).AppendLine("}");
             }
-            else if (model.PayloadKind != PayloadKind.None)
+            else if (model.HasValuePayload)
             {
                 sb.Append(bodyIndent).Append("public bool Equals(").Append(model.Name).AppendLine(" other) => _tag == other._tag && _bits == other._bits;");
             }
@@ -264,7 +430,7 @@ namespace ValueUnions.Generator.Emission
         {
             if (model.HasHashCodeCombine)
             {
-                if (model.HasReferenceCase || model.HasFloatingPointCase)
+                if (model.NeedsEqualitySwitch)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag switch");
                     sb.Append(bodyIndent).AppendLine("{");
@@ -276,22 +442,30 @@ namespace ValueUnions.Generator.Emission
                             sb.Append(bodyIndent).Append("    ").Append(c.TagName)
                                 .Append(" => global::System.HashCode.Combine(_tag, (").Append(c.TypeName).AppendLine("?)_ref),");
                         }
-                        else if (c.IsFloatingPoint)
+                        else if (c.UsesEqualityComparer)
                         {
-                            string readExpr = PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                            string readExpr = PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                             sb.Append(bodyIndent).Append("    ").Append(c.TagName)
                                 .Append(" => global::System.HashCode.Combine(_tag, global::System.Collections.Generic.EqualityComparer<")
                                 .Append(c.TypeName).Append(">.Default.GetHashCode(").Append(readExpr).AppendLine(")),");
                         }
+                        else if (model.PayloadKind == PayloadKind.ExplicitStruct)
+                        {
+                            sb.Append(bodyIndent).Append("    ").Append(c.TagName)
+                                .Append(" => global::System.HashCode.Combine(_tag, _payload.").Append(c.PayloadFieldName).AppendLine("),");
+                        }
                     }
 
-                    string defaultArm = model.PayloadKind != PayloadKind.None
-                        ? "    _ => global::System.HashCode.Combine(_tag, _bits),"
-                        : "    _ => 0,";
+                    string defaultArm = model.PayloadKind switch
+                    {
+                        PayloadKind.UInt32 or PayloadKind.UInt64 => "    _ => global::System.HashCode.Combine(_tag, _bits),",
+                        PayloadKind.UInt128 => "    _ => global::System.HashCode.Combine(_tag, _bits0, _bits1),",
+                        _ => "    _ => 0,",
+                    };
                     sb.Append(bodyIndent).AppendLine(defaultArm);
                     sb.Append(bodyIndent).AppendLine("};");
                 }
-                else if (model.PayloadKind != PayloadKind.None)
+                else if (model.HasValuePayload)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag == TagEmpty ? 0 : global::System.HashCode.Combine(_tag, _bits);");
                 }
@@ -302,7 +476,7 @@ namespace ValueUnions.Generator.Emission
             }
             else
             {
-                if (model.HasReferenceCase || model.HasFloatingPointCase)
+                if (model.NeedsEqualitySwitch)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag switch");
                     sb.Append(bodyIndent).AppendLine("{");
@@ -315,22 +489,30 @@ namespace ValueUnions.Generator.Emission
                                 .Append(" => unchecked((_tag * 397) ^ (_ref is null ? 0 : global::System.Collections.Generic.EqualityComparer<")
                                 .Append(c.TypeName).Append(">.Default.GetHashCode((").Append(c.TypeName).AppendLine(")_ref))),");
                         }
-                        else if (c.IsFloatingPoint)
+                        else if (c.UsesEqualityComparer)
                         {
-                            string readExpr = PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                            string readExpr = PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                             sb.Append(bodyIndent).Append("    ").Append(c.TagName)
                                 .Append(" => unchecked((_tag * 397) ^ global::System.Collections.Generic.EqualityComparer<")
                                 .Append(c.TypeName).Append(">.Default.GetHashCode(").Append(readExpr).AppendLine(")),");
                         }
+                        else if (model.PayloadKind == PayloadKind.ExplicitStruct)
+                        {
+                            sb.Append(bodyIndent).Append("    ").Append(c.TagName)
+                                .Append(" => unchecked((_tag * 397) ^ _payload.").Append(c.PayloadFieldName).AppendLine(".GetHashCode()),");
+                        }
                     }
 
-                    string defaultArm = model.PayloadKind != PayloadKind.None
-                        ? "    _ => unchecked((_tag * 397) ^ _bits.GetHashCode()),"
-                        : "    _ => 0,";
+                    string defaultArm = model.PayloadKind switch
+                    {
+                        PayloadKind.UInt32 or PayloadKind.UInt64 => "    _ => unchecked((_tag * 397) ^ _bits.GetHashCode()),",
+                        PayloadKind.UInt128 => "    _ => unchecked((_tag * 397) ^ _bits0.GetHashCode() ^ _bits1.GetHashCode()),",
+                        _ => "    _ => 0,",
+                    };
                     sb.Append(bodyIndent).AppendLine(defaultArm);
                     sb.Append(bodyIndent).AppendLine("};");
                 }
-                else if (model.PayloadKind != PayloadKind.None)
+                else if (model.HasValuePayload)
                 {
                     sb.Append(bodyIndent).AppendLine("public override int GetHashCode() => _tag == TagEmpty ? 0 : unchecked((_tag * 397) ^ _bits.GetHashCode());");
                 }
@@ -364,16 +546,17 @@ namespace ValueUnions.Generator.Emission
                 }
                 else
                 {
-                    string readExpr = PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                    string readExpr = PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                     string receiver = PayloadBitExpressions.NeedsParenthesesForMemberAccess(readExpr) ? $"({readExpr})" : readExpr;
-                    sb.Append(bodyIndent).Append("    ").Append(c.TagName).Append(" => ").Append(receiver).AppendLine(".ToString(),");
+                    string suffix = c.IsStructCase ? ".ToString() ?? string.Empty," : ".ToString(),";
+                    sb.Append(bodyIndent).Append("    ").Append(c.TagName).Append(" => ").Append(receiver).AppendLine(suffix);
                 }
             }
             sb.Append(bodyIndent).AppendLine("    _ => string.Empty,");
             sb.Append(bodyIndent).AppendLine("};");
         }
 
-        private static void EmitUnsafeBitCastHelpers(StringBuilder sb, UnionModel model, string bodyIndent)
+        private static void EmitHelpers(StringBuilder sb, UnionModel model, string bodyIndent)
         {
             if (model.NeedsSingleUnsafePointerHelper)
             {
@@ -393,6 +576,166 @@ namespace ValueUnions.Generator.Emission
                 sb.AppendLine();
                 sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
                 sb.Append(bodyIndent).AppendLine("private static unsafe double UInt64ToDouble(ulong bits) => *(double*)&bits;");
+            }
+
+            if (model.NeedsSmallStructHelpers32)
+            {
+                EmitSmallStructHelpers(sb, model, bodyIndent, is64Bit: false);
+            }
+
+            if (model.NeedsSmallStructHelpers64)
+            {
+                EmitSmallStructHelpers(sb, model, bodyIndent, is64Bit: true);
+            }
+
+            if (model.NeedsBits128Type)
+            {
+                EmitBits128Struct(sb, bodyIndent);
+            }
+
+            if (model.NeedsBits128Helpers)
+            {
+                EmitBits128Helpers(sb, model, bodyIndent);
+            }
+        }
+
+        private static void EmitSmallStructHelpers(StringBuilder sb, UnionModel model, string bodyIndent, bool is64Bit)
+        {
+            string intType = is64Bit ? "ulong" : "uint";
+            string suffix = is64Bit ? "UInt64" : "UInt32";
+            int byteSize = is64Bit ? 8 : 4;
+
+            sb.AppendLine();
+            switch (model.StructBitCastMode)
+            {
+                case StructBitCastMode.UnsafeAs:
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static ").Append(intType).Append(" To").Append(suffix).AppendLine("<T>(T value) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).Append("    ").Append(intType).AppendLine(" bits = 0;");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.As<").Append(intType).AppendLine(", byte>(ref bits), value);");
+                    sb.Append(bodyIndent).AppendLine("    return bits;");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static T From").Append(suffix).Append("<T>(").Append(intType).AppendLine(" bits) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).Append("    return global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<T>(ref global::System.Runtime.CompilerServices.Unsafe.As<").Append(intType).AppendLine(", byte>(ref bits));");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    break;
+
+                case StructBitCastMode.MemoryMarshalRef:
+                case StructBitCastMode.MemoryMarshalIn:
+                    string passMod = model.StructBitCastMode == StructBitCastMode.MemoryMarshalRef ? "ref" : "in";
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static ").Append(intType).Append(" To").Append(suffix).AppendLine("<T>(T value) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).Append("    global::System.Span<byte> buf = stackalloc byte[").Append(byteSize).AppendLine("];");
+                    sb.Append(bodyIndent).AppendLine("    buf.Clear();");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.InteropServices.MemoryMarshal.Write(buf, ").Append(passMod).AppendLine(" value);");
+                    sb.Append(bodyIndent).Append("    return global::System.Runtime.InteropServices.MemoryMarshal.Read<").Append(intType).AppendLine(">(buf);");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static T From").Append(suffix).Append("<T>(").Append(intType).AppendLine(" bits) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).Append("    global::System.Span<byte> buf = stackalloc byte[").Append(byteSize).AppendLine("];");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.InteropServices.MemoryMarshal.Write(buf, ").Append(passMod).AppendLine(" bits);");
+                    sb.Append(bodyIndent).AppendLine("    return global::System.Runtime.InteropServices.MemoryMarshal.Read<T>(buf);");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    break;
+
+                default:
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static unsafe ").Append(intType).Append(" To").Append(suffix).Append("<T>(T value) where T : unmanaged => *(").Append(intType).AppendLine("*)&value;");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).Append("private static unsafe T From").Append(suffix).Append("<T>(").Append(intType).AppendLine(" bits) where T : unmanaged => *(T*)&bits;");
+                    break;
+            }
+        }
+
+        private static void EmitBits128Struct(StringBuilder sb, string bodyIndent)
+        {
+            string innerIndent = bodyIndent + "    ";
+            sb.AppendLine();
+            sb.Append(bodyIndent).AppendLine("private struct Bits128");
+            sb.Append(bodyIndent).AppendLine("{");
+            sb.Append(innerIndent).AppendLine("public ulong Lo;");
+            sb.Append(innerIndent).AppendLine("public ulong Hi;");
+            sb.AppendLine();
+            sb.Append(innerIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+            sb.Append(innerIndent).AppendLine("public Bits128(ulong lo, ulong hi)");
+            sb.Append(innerIndent).AppendLine("{");
+            sb.Append(innerIndent).AppendLine("    Lo = lo;");
+            sb.Append(innerIndent).AppendLine("    Hi = hi;");
+            sb.Append(innerIndent).AppendLine("}");
+            sb.Append(bodyIndent).AppendLine("}");
+        }
+
+        private static void EmitBits128Helpers(StringBuilder sb, UnionModel model, string bodyIndent)
+        {
+            sb.AppendLine();
+            switch (model.StructBitCastMode)
+            {
+                case StructBitCastMode.UnsafeBitCast:
+                case StructBitCastMode.UnsafeAs:
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static Bits128 ToBits128<T>(T value) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    Bits128 bits = default;");
+                    sb.Append(bodyIndent).AppendLine("    global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.As<Bits128, byte>(ref bits), value);");
+                    sb.Append(bodyIndent).AppendLine("    return bits;");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static T FromBits128<T>(ulong lo, ulong hi) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    Bits128 bits = new Bits128(lo, hi);");
+                    sb.Append(bodyIndent).AppendLine("    return global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<T>(ref global::System.Runtime.CompilerServices.Unsafe.As<Bits128, byte>(ref bits));");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    break;
+
+                case StructBitCastMode.MemoryMarshalRef:
+                case StructBitCastMode.MemoryMarshalIn:
+                    string passMod = model.StructBitCastMode == StructBitCastMode.MemoryMarshalRef ? "ref" : "in";
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static Bits128 ToBits128<T>(T value) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    global::System.Span<byte> buf = stackalloc byte[16];");
+                    sb.Append(bodyIndent).AppendLine("    buf.Clear();");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.InteropServices.MemoryMarshal.Write(buf, ").Append(passMod).AppendLine(" value);");
+                    sb.Append(bodyIndent).AppendLine("    return new Bits128(");
+                    sb.Append(bodyIndent).AppendLine("        global::System.Runtime.InteropServices.MemoryMarshal.Read<ulong>(buf),");
+                    sb.Append(bodyIndent).AppendLine("        global::System.Runtime.InteropServices.MemoryMarshal.Read<ulong>(buf.Slice(8)));");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static T FromBits128<T>(ulong lo, ulong hi) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    global::System.Span<byte> buf = stackalloc byte[16];");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.InteropServices.MemoryMarshal.Write(buf, ").Append(passMod).AppendLine(" lo);");
+                    sb.Append(bodyIndent).Append("    global::System.Runtime.InteropServices.MemoryMarshal.Write(buf.Slice(8), ").Append(passMod).AppendLine(" hi);");
+                    sb.Append(bodyIndent).AppendLine("    return global::System.Runtime.InteropServices.MemoryMarshal.Read<T>(buf);");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    break;
+
+                default:
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static unsafe Bits128 ToBits128<T>(T value) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    Bits128 bits = default;");
+                    sb.Append(bodyIndent).AppendLine("    *(T*)&bits = value;");
+                    sb.Append(bodyIndent).AppendLine("    return bits;");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    sb.AppendLine();
+                    sb.Append(bodyIndent).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                    sb.Append(bodyIndent).AppendLine("private static unsafe T FromBits128<T>(ulong lo, ulong hi) where T : unmanaged");
+                    sb.Append(bodyIndent).AppendLine("{");
+                    sb.Append(bodyIndent).AppendLine("    Bits128 bits = new Bits128(lo, hi);");
+                    sb.Append(bodyIndent).AppendLine("    return *(T*)&bits;");
+                    sb.Append(bodyIndent).AppendLine("}");
+                    break;
             }
         }
     }

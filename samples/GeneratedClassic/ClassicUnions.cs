@@ -43,4 +43,31 @@ namespace AnAspect.ValueUnions.Classic
     public readonly partial struct IntOrClassicNamed
     {
     }
+
+    public readonly struct ClassicPoint
+    {
+        public readonly int X;
+        public readonly int Y;
+
+        public ClassicPoint(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+    }
+
+    [ValueUnion(typeof(System.DateTime), typeof(System.TimeSpan))]
+    public readonly partial struct DateOrTimeSpan
+    {
+    }
+
+    [ValueUnion(typeof(System.Guid), typeof(System.Numerics.Vector3), typeof(int), SuppressPerformanceWarnings = true)]
+    public readonly partial struct GuidOrVector3
+    {
+    }
+
+    [ValueUnion(typeof(ClassicPoint), typeof(int), typeof(string), SuppressPerformanceWarnings = true)]
+    public readonly partial struct ClassicCustomStructUnion
+    {
+    }
 }

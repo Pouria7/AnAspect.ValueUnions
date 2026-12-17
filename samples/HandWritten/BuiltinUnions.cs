@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace AnAspect.ValueUnions;
 
 /// <summary>
@@ -9,3 +11,13 @@ public union BuiltinIntOrBool(int, bool);
 public union BuiltinNumericValue(int, bool, float);
 
 public union BuiltinIntOrString(int, string);
+
+public union BuiltinVectorValue(int, bool, float, Vector3);
+
+public readonly record struct BuiltinCustomPoint2D(int X, int Y);
+
+public union BuiltinGuidOrInt(Guid, int);
+
+public union BuiltinDecimalOrInt(decimal, int);
+
+public union BuiltinCustomPointOrInt(BuiltinCustomPoint2D, int);
