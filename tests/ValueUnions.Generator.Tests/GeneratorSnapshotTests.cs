@@ -140,4 +140,147 @@ public class GeneratorSnapshotTests
 
         SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "NumericValue.Classic.approved.cs");
     }
+
+    [Fact]
+    public void DateOrInt_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using System;
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            [ValueUnion(typeof(DateTime), typeof(TimeSpan), typeof(int))]
+            public readonly partial struct DateOrInt;
+            """;
+
+        var result = SnapshotHelper.RunGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.DateOrInt.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "DateOrInt.Net11.approved.cs");
+    }
+
+    [Fact]
+    public void GuidOrVector3_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using System;
+            using System.Numerics;
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            [ValueUnion(typeof(Guid), typeof(Vector3), typeof(int))]
+            public readonly partial struct GuidOrVector3;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal("VU006", warning.Id);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.GuidOrVector3.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "GuidOrVector3.Net11.approved.cs");
+    }
+
+    [Fact]
+    public void CustomStructUnion_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            public readonly struct CustomPoint
+            {
+                public readonly int X;
+                public readonly int Y;
+            }
+
+            [ValueUnion(typeof(CustomPoint), typeof(int), typeof(string))]
+            public readonly partial struct CustomStructUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal("VU006", warning.Id);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.CustomStructUnion.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "CustomStructUnion.Net11.approved.cs");
+    }
+
+    [Fact]
+    public void CustomStructUnion_Suppressed_Net11_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace Sample;
+
+            public readonly struct CustomPoint
+            {
+                public readonly int X;
+                public readonly int Y;
+            }
+
+            [ValueUnion(typeof(CustomPoint), typeof(int), typeof(string), SuppressPerformanceWarnings = true)]
+            public readonly partial struct CustomStructUnion;
+            """;
+
+        var result = SnapshotHelper.RunGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.CustomStructUnion.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "CustomStructUnion.Suppressed.Net11.approved.cs");
+    }
+
+    [Fact]
+    public void GuidOrVector3_Classic_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using System;
+            using System.Numerics;
+            using AnAspect.ValueUnions;
+
+            namespace Sample
+            {
+                [ValueUnion(typeof(Guid), typeof(Vector3), typeof(int), SuppressPerformanceWarnings = true)]
+                public readonly partial struct GuidOrVector3
+                {
+                }
+            }
+            """;
+
+        var result = SnapshotHelper.RunClassicGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.GuidOrVector3.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "GuidOrVector3.Classic.approved.cs");
+    }
+
+    [Fact]
+    public void CustomStructUnion_Classic_MatchesApprovedSnapshot()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace Sample
+            {
+                public readonly struct CustomPoint
+                {
+                    public readonly int X;
+                    public readonly int Y;
+                }
+
+                [ValueUnion(typeof(CustomPoint), typeof(int), typeof(string), SuppressPerformanceWarnings = true)]
+                public readonly partial struct CustomStructUnion
+                {
+                }
+            }
+            """;
+
+        var result = SnapshotHelper.RunClassicGenerator(source);
+        var generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Sample.CustomStructUnion.g.cs", StringComparison.Ordinal));
+
+        SnapshotHelper.AssertMatchesApproved(generated.GetText().ToString(), "CustomStructUnion.Classic.approved.cs");
+    }
 }

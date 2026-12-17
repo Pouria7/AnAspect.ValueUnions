@@ -19,6 +19,8 @@ namespace AnAspect.ValueUnions
         }
 
         public global::System.Type[] Cases { get; }
+
+        public bool SuppressPerformanceWarnings { get; set; }
     }
 }
 ";

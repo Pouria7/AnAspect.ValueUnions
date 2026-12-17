@@ -87,10 +87,9 @@ public class DiagnosticsTests
     }
 
     [Theory]
-    [InlineData("typeof(System.DateTime)", "custom structs")]
+    [InlineData("typeof(ManagedBox)", "managed structs")]
     [InlineData("typeof(int?)", "Nullable<T>")]
-    [InlineData("typeof(decimal)", "decimal")]
-    [InlineData("typeof(nint)", "nint/nuint")]
+    [InlineData("typeof(nint*)", "pointer")]
     [InlineData("typeof(System.ReadOnlySpan<byte>)", "ref structs")]
     [InlineData("typeof(System.Collections.Generic.List<>)", "unbound generic")]
     [InlineData("typeof(int*)", "pointer")]
@@ -100,6 +99,11 @@ public class DiagnosticsTests
             using AnAspect.ValueUnions;
 
             namespace DiagTest;
+
+            public struct ManagedBox
+            {
+                public string Label;
+            }
 
             [ValueUnion(typeof(int), {{unsupportedType}})]
             public readonly partial struct BadUnion;
@@ -220,5 +224,119 @@ public class DiagnosticsTests
         var (_, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
         Assert.Empty(diagnostics);
         Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void VU006_Tier3CustomUnmanagedStruct_WarnsNamesTypeAndEmitsXmlDoc()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace DiagTest;
+
+            public readonly struct CustomData
+            {
+                public readonly int A;
+                public readonly long B;
+            }
+
+            [ValueUnion(typeof(CustomData), typeof(int))]
+            public readonly partial struct Tier3WarnUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == "VU006");
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.EndsWith("#vu006", diag.Descriptor.HelpLinkUri, StringComparison.Ordinal);
+        Assert.Contains("CustomData", diag.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("LayoutKind.Explicit", diag.GetMessage(), StringComparison.Ordinal);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        SyntaxTree generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("DiagTest.Tier3WarnUnion.g.cs", StringComparison.Ordinal));
+        string code = generated.GetText().ToString();
+        Assert.Contains("/// <summary>", code, StringComparison.Ordinal);
+        Assert.Contains("<c>CustomData</c>", code, StringComparison.Ordinal);
+        Assert.Contains("LayoutKind.Explicit", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VU006_Tier2Over8Bytes_WarnsNamesTypesAndEmitsXmlDoc()
+    {
+        const string source = """
+            using System;
+            using System.Numerics;
+            using AnAspect.ValueUnions;
+
+            namespace DiagTest;
+
+            [ValueUnion(typeof(Guid), typeof(Vector3), typeof(int))]
+            public readonly partial struct Tier2WideWarnUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == "VU006");
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.EndsWith("#vu006", diag.Descriptor.HelpLinkUri, StringComparison.Ordinal);
+        Assert.Contains("Guid", diag.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Vector3", diag.GetMessage(), StringComparison.Ordinal);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        SyntaxTree generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("DiagTest.Tier2WideWarnUnion.g.cs", StringComparison.Ordinal));
+        string code = generated.GetText().ToString();
+        Assert.Contains("/// <summary>", code, StringComparison.Ordinal);
+        Assert.Contains("<c>Guid</c>, <c>Vector3</c>", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("LayoutKind.Explicit", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("typeof(System.Guid), typeof(decimal)")]
+    [InlineData("typeof(CustomData), typeof(int)")]
+    public void VU006_SuppressPerformanceWarningsTrue_SuppressesDiagnosticAndXmlDoc(string caseTypes)
+    {
+        string source = $$"""
+            using AnAspect.ValueUnions;
+
+            namespace DiagTest;
+
+            public readonly struct CustomData
+            {
+                public readonly int Value;
+            }
+
+            [ValueUnion({{caseTypes}}, SuppressPerformanceWarnings = true)]
+            public readonly partial struct SuppressedUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "VU006");
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        SyntaxTree generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("DiagTest.SuppressedUnion.g.cs", StringComparison.Ordinal));
+        string code = generated.GetText().ToString();
+        Assert.DoesNotContain("/// <summary>", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("typeof(int), typeof(long), typeof(double)")]
+    [InlineData("typeof(System.DateTime), typeof(System.TimeSpan), typeof(System.DateOnly), typeof(System.Numerics.Vector2)")]
+    public void VU006_Tier1AndTier2UpTo8Bytes_DoesNotWarnVU006(string caseTypes)
+    {
+        string source = $$"""
+            using AnAspect.ValueUnions;
+
+            namespace DiagTest;
+
+            [ValueUnion({{caseTypes}})]
+            public readonly partial struct CompactUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        Assert.Empty(diagnostics);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        SyntaxTree generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("DiagTest.CompactUnion.g.cs", StringComparison.Ordinal));
+        string code = generated.GetText().ToString();
+        Assert.DoesNotContain("/// <summary>", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("LayoutKind.Explicit", code, StringComparison.Ordinal);
     }
 }

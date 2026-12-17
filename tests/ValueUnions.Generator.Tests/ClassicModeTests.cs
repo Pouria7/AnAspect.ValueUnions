@@ -23,6 +23,9 @@ public class ClassicModeTests
             typeof(IntOrString),
             typeof(StatusOrCode),
             typeof(IntOrClassicNamed),
+            typeof(DateOrTimeSpan),
+            typeof(GuidOrVector3),
+            typeof(ClassicCustomStructUnion),
         ];
 
         foreach (Type t in classicTypes)
@@ -41,6 +44,9 @@ public class ClassicModeTests
         Assert.Equal(16, Unsafe.SizeOf<LongOrDouble>());
         Assert.Equal(16, Unsafe.SizeOf<IntOrString>());
         Assert.Equal(16, Unsafe.SizeOf<IntOrClassicNamed>());
+        Assert.Equal(16, Unsafe.SizeOf<DateOrTimeSpan>());
+        Assert.Equal(24, Unsafe.SizeOf<GuidOrVector3>());
+        Assert.Equal(24, Unsafe.SizeOf<ClassicCustomStructUnion>());
     }
 
     [Fact]
@@ -164,5 +170,50 @@ public class ClassicModeTests
         Assert.DoesNotContain("Unsafe.BitCast", code, StringComparison.Ordinal);
         Assert.DoesNotContain("System.Runtime.CompilerServices.Union", code, StringComparison.Ordinal);
         Assert.DoesNotContain("IUnion", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HybridTier2AndTier3_WorkInClassicMode()
+    {
+        var dtUtc = new DateTime(2026, 6, 15, 10, 30, 0, DateTimeKind.Utc);
+        var dtUnspec = new DateTime(2026, 6, 15, 10, 30, 0, DateTimeKind.Unspecified);
+        DateOrTimeSpan uDt1 = dtUtc;
+        DateOrTimeSpan uDt2 = dtUnspec;
+        DateOrTimeSpan uTs = TimeSpan.FromMinutes(45);
+
+        Assert.True(uDt1.IsDateTime);
+        Assert.True(uDt1.TryGetDateTime(out DateTime extractedDt) && extractedDt == dtUtc && extractedDt.Kind == DateTimeKind.Utc);
+        Assert.Equal(uDt1, uDt2);
+        Assert.Equal(uDt1.GetHashCode(), uDt2.GetHashCode());
+        Assert.True(uTs.IsTimeSpan);
+        Assert.Equal("ts:45", uTs.Match(d => $"dt:{d.Year}", t => $"ts:{t.TotalMinutes}"));
+
+        var guid = new Guid("11223344-5566-7788-99AA-BBCCDDEEFF00");
+        var vec = new System.Numerics.Vector3(1.5f, -0.0f, 3.25f);
+        var vecPosZero = new System.Numerics.Vector3(1.5f, +0.0f, 3.25f);
+        GuidOrVector3 ug = guid;
+        GuidOrVector3 uv1 = vec;
+        GuidOrVector3 uv2 = vecPosZero;
+        GuidOrVector3 ui = 99;
+
+        Assert.True(ug.IsGuid);
+        Assert.True(ug.TryGetGuid(out Guid eg) && eg == guid);
+        Assert.True(uv1.IsVector3);
+        Assert.True(uv1.TryGetVector3(out System.Numerics.Vector3 ev) && ev == vec);
+        Assert.Equal(uv1, uv2);
+        Assert.Equal(uv1.GetHashCode(), uv2.GetHashCode());
+        Assert.Equal("i:99", ui.Match(g => g.ToString(), v => v.ToString(), i => $"i:{i}"));
+
+        var pt = new ClassicPoint(7, 13);
+        ClassicCustomStructUnion cp = pt;
+        ClassicCustomStructUnion cs = "classic-struct";
+        ClassicCustomStructUnion cnull = new((string)null!);
+
+        Assert.True(cp.IsClassicPoint);
+        Assert.True(cp.TryGetClassicPoint(out ClassicPoint ept) && ept.X == 7 && ept.Y == 13);
+        Assert.True(cs.IsString);
+        Assert.False(cnull.HasValue);
+        Assert.Equal("pt:20", cp.Match(p => $"pt:{p.X + p.Y}", i => $"i:{i}", s => $"s:{s}"));
+        Assert.Equal("s:classic-struct", cs.Match(p => $"pt:{p.X + p.Y}", i => $"i:{i}", s => $"s:{s}"));
     }
 }

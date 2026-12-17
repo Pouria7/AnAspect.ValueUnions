@@ -15,12 +15,47 @@ namespace ValueUnions.Generator.Extraction
     {
         private const string UnionAttributeMetadataName = "System.Runtime.CompilerServices.UnionAttribute";
         private const string UnsafeMetadataName = "System.Runtime.CompilerServices.Unsafe";
+        private const string MemoryMarshalMetadataName = "System.Runtime.InteropServices.MemoryMarshal";
         private const string NotNullWhenAttributeMetadataName = "System.Diagnostics.CodeAnalysis.NotNullWhenAttribute";
         private const string BitConverterMetadataName = "System.BitConverter";
         private const string HashCodeMetadataName = "System.HashCode";
         private const int MaxCaseCount = 254;
         private const int MinRecommendedCaseCount = 2;
         private const int MaxRecommendedCaseCount = 8;
+
+        private static readonly Dictionary<string, int> WellKnownStructByteSizes = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            // 4-byte fixed-size unmanaged structs
+            { "System.DateOnly", 4 },
+            { "UnityEngine.Color32", 4 },
+
+            // 8-byte fixed-size unmanaged structs
+            { "System.DateTime", 8 },
+            { "System.TimeSpan", 8 },
+            { "System.TimeOnly", 8 },
+            { "System.Numerics.Vector2", 8 },
+            { "UnityEngine.Vector2", 8 },
+            { "Unity.Mathematics.float2", 8 },
+
+            // 12-byte fixed-size unmanaged structs (non-exact for Unsafe.BitCast!)
+            { "System.Numerics.Vector3", 12 },
+            { "UnityEngine.Vector3", 12 },
+            { "Unity.Mathematics.float3", 12 },
+
+            // 16-byte fixed-size unmanaged structs
+            { "System.Decimal", 16 },
+            { "System.Guid", 16 },
+            { "System.DateTimeOffset", 16 },
+            { "System.Int128", 16 },
+            { "System.UInt128", 16 },
+            { "System.Numerics.Vector4", 16 },
+            { "System.Numerics.Quaternion", 16 },
+            { "UnityEngine.Vector4", 16 },
+            { "UnityEngine.Quaternion", 16 },
+            { "UnityEngine.Color", 16 },
+            { "Unity.Mathematics.float4", 16 },
+            { "Unity.Mathematics.quaternion", 16 },
+        };
 
         public static ExtractionResult Extract(GeneratorAttributeSyntaxContext context)
         {
@@ -71,6 +106,15 @@ namespace ValueUnions.Generator.Extraction
                 return new ExtractionResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
             }
 
+            bool suppressPerformanceWarnings = false;
+            foreach (KeyValuePair<string, TypedConstant> namedArg in attribute.NamedArguments)
+            {
+                if (namedArg.Key == "SuppressPerformanceWarnings" && namedArg.Value.Value is bool suppressFlag)
+                {
+                    suppressPerformanceWarnings = suppressFlag;
+                }
+            }
+
             Compilation compilation = context.SemanticModel.Compilation;
             INamedTypeSymbol? halfType = compilation.GetTypeByMetadataName("System.Half");
 
@@ -78,6 +122,7 @@ namespace ValueUnions.Generator.Extraction
             bool hasUnsafeBitCast = HasUnsafeBitCastMethod(compilation);
             FloatBitCastMode singleBitCastMode = DetermineFloatBitCastMode(compilation, hasUnsafeBitCast, "SingleToInt32Bits", "Int32BitsToSingle");
             FloatBitCastMode doubleBitCastMode = DetermineFloatBitCastMode(compilation, hasUnsafeBitCast, "DoubleToInt64Bits", "Int64BitsToDouble");
+            StructBitCastMode structBitCastMode = DetermineStructBitCastMode(compilation, hasUnsafeBitCast);
             bool allowUnsafe = compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
             bool hasNotNullWhenAttribute = compilation.GetTypeByMetadataName(NotNullWhenAttributeMetadataName) is not null;
             bool hasHashCodeCombine = HasHashCodeCombineMethod(compilation);
@@ -86,6 +131,7 @@ namespace ValueUnions.Generator.Extraction
             var seenTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             var usedTags = new HashSet<string>(StringComparer.Ordinal) { "TagEmpty" };
             int maxByteSize = 0;
+            bool hasTier3Case = false;
             byte tag = 1;
             bool hasError = false;
 
@@ -115,21 +161,22 @@ namespace ValueUnions.Generator.Extraction
                     continue;
                 }
 
+                if (IsExplicitlyUnsupportedType(normalizedType, out string unsupportedReason))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        DiagnosticDescriptors.UnsupportedCaseType,
+                        attributeLocation,
+                        normalizedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                        typeSymbol.Name,
+                        unsupportedReason));
+                    hasError = true;
+                    continue;
+                }
+
+                string displayName = normalizedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
                 if (TryClassifyValueCase(normalizedType, halfType, out CaseKind kind, out CaseKind underlyingKind, out int byteSize, out string typeName, out string baseTag))
                 {
-                    if ((kind == CaseKind.Single && singleBitCastMode == FloatBitCastMode.UnsafePointer && !allowUnsafe) ||
-                        (kind == CaseKind.Double && doubleBitCastMode == FloatBitCastMode.UnsafePointer && !allowUnsafe))
-                    {
-                        diagnostics.Add(CreateDiagnostic(
-                            DiagnosticDescriptors.UnsupportedCaseType,
-                            attributeLocation,
-                            typeName,
-                            typeSymbol.Name,
-                            "bit reinterpretation on this target framework requires AllowUnsafeBlocks=true"));
-                        hasError = true;
-                        continue;
-                    }
-
                     if (byteSize > maxByteSize)
                     {
                         maxByteSize = byteSize;
@@ -137,22 +184,40 @@ namespace ValueUnions.Generator.Extraction
 
                     string tagName = AllocateTagName(usedTags, baseTag, tag);
                     string caseName = tagName.Substring(3);
-                    caseBuilder.Add(new CaseModel(typeName, tagName, caseName, tag++, kind, underlyingKind, byteSize));
+                    caseBuilder.Add(new CaseModel(typeName, displayName, tagName, caseName, "F_" + caseName, tag++, kind, underlyingKind, byteSize));
+                }
+                else if (TryClassifyWellKnownStructCase(normalizedType, out int structByteSize, out string structTypeName, out string structBaseTag))
+                {
+                    if (structByteSize > maxByteSize)
+                    {
+                        maxByteSize = structByteSize;
+                    }
+
+                    string tagName = AllocateTagName(usedTags, structBaseTag, tag);
+                    string caseName = tagName.Substring(3);
+                    caseBuilder.Add(new CaseModel(structTypeName, displayName, tagName, caseName, "F_" + caseName, tag++, CaseKind.WellKnownStruct, CaseKind.WellKnownStruct, structByteSize));
+                }
+                else if (TryClassifyCustomUnmanagedStructCase(normalizedType, out string customTypeName, out string customBaseTag))
+                {
+                    hasTier3Case = true;
+                    string tagName = AllocateTagName(usedTags, customBaseTag, tag);
+                    string caseName = tagName.Substring(3);
+                    caseBuilder.Add(new CaseModel(customTypeName, displayName, tagName, caseName, "F_" + caseName, tag++, CaseKind.CustomUnmanagedStruct, CaseKind.CustomUnmanagedStruct, 0));
                 }
                 else if (TryClassifyReferenceCase(normalizedType, out string refTypeName, out string refBaseTag, out bool isString, out bool canHaveImplicitOperator))
                 {
                     string tagName = AllocateTagName(usedTags, refBaseTag, tag);
                     string caseName = tagName.Substring(3);
-                    caseBuilder.Add(new CaseModel(refTypeName, tagName, caseName, tag++, CaseKind.Reference, CaseKind.Reference, 0, isString, canHaveImplicitOperator));
+                    caseBuilder.Add(new CaseModel(refTypeName, displayName, tagName, caseName, "F_" + caseName, tag++, CaseKind.Reference, CaseKind.Reference, 0, isString, canHaveImplicitOperator));
                 }
                 else
                 {
                     diagnostics.Add(CreateDiagnostic(
                         DiagnosticDescriptors.UnsupportedCaseType,
                         attributeLocation,
-                        normalizedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                        displayName,
                         typeSymbol.Name,
-                        GetUnsupportedReason(normalizedType)));
+                        GetFallbackUnsupportedReason(normalizedType)));
                     hasError = true;
                 }
             }
@@ -163,9 +228,57 @@ namespace ValueUnions.Generator.Extraction
             }
 
             ImmutableArray<CaseModel> cases = caseBuilder.ToImmutable();
-            PayloadKind payloadKind = maxByteSize == 0
-                ? PayloadKind.None
-                : (maxByteSize > 4 ? PayloadKind.UInt64 : PayloadKind.UInt32);
+
+            PayloadKind payloadKind;
+            if (hasTier3Case)
+            {
+                payloadKind = PayloadKind.ExplicitStruct;
+            }
+            else if (maxByteSize == 0)
+            {
+                payloadKind = PayloadKind.None;
+            }
+            else if (maxByteSize <= 4)
+            {
+                payloadKind = PayloadKind.UInt32;
+            }
+            else if (maxByteSize <= 8)
+            {
+                payloadKind = PayloadKind.UInt64;
+            }
+            else
+            {
+                payloadKind = PayloadKind.UInt128;
+            }
+
+            // Validate unsafe requirements only when Tier 1 / Tier 2 bit-reinterpretation is actually emitted.
+            if (payloadKind != PayloadKind.ExplicitStruct)
+            {
+                foreach (CaseModel c in cases)
+                {
+                    bool needsUnsafeFloat =
+                        (c.Kind == CaseKind.Single && singleBitCastMode == FloatBitCastMode.UnsafePointer) ||
+                        (c.Kind == CaseKind.Double && doubleBitCastMode == FloatBitCastMode.UnsafePointer);
+                    bool needsUnsafeStruct =
+                        c.Kind == CaseKind.WellKnownStruct && structBitCastMode == StructBitCastMode.UnsafePointer;
+
+                    if ((needsUnsafeFloat || needsUnsafeStruct) && !allowUnsafe)
+                    {
+                        diagnostics.Add(CreateDiagnostic(
+                            DiagnosticDescriptors.UnsupportedCaseType,
+                            attributeLocation,
+                            c.DisplayName,
+                            typeSymbol.Name,
+                            "bit reinterpretation on this target framework requires AllowUnsafeBlocks=true"));
+                        hasError = true;
+                    }
+                }
+
+                if (hasError)
+                {
+                    return new ExtractionResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
+                }
+            }
 
             if (cases.Length < MinRecommendedCaseCount || cases.Length > MaxRecommendedCaseCount)
             {
@@ -184,6 +297,26 @@ namespace ValueUnions.Generator.Extraction
                     typeSymbol.Name));
             }
 
+            EquatableArray<string> performanceWarningCases = CollectPerformanceWarningCases(cases, payloadKind);
+            if (!suppressPerformanceWarnings && performanceWarningCases.Count > 0)
+            {
+                string caseList = FormatCaseList(performanceWarningCases);
+                string layoutKindText = payloadKind == PayloadKind.ExplicitStruct
+                    ? "Tier 3 explicit-layout Payload"
+                    : "a 16-byte value payload (>8 bytes)";
+                string tradeOffText = payloadKind == PayloadKind.ExplicitStruct
+                    ? "LayoutKind.Explicit can inhibit JIT struct promotion/enregistration."
+                    : "Payloads exceeding 8 bytes increase struct size (24+ bytes) and copy/ABI overhead.";
+
+                diagnostics.Add(CreateDiagnostic(
+                    DiagnosticDescriptors.PerformanceLayoutFallback,
+                    attributeLocation,
+                    typeSymbol.Name,
+                    layoutKindText,
+                    caseList,
+                    tradeOffText));
+            }
+
             string? ns = typeSymbol.ContainingNamespace is { IsGlobalNamespace: false } containingNs
                 ? containingNs.ToDisplayString()
                 : null;
@@ -199,11 +332,53 @@ namespace ValueUnions.Generator.Extraction
                 payloadKind,
                 singleBitCastMode,
                 doubleBitCastMode,
+                structBitCastMode,
                 hasNotNullWhenAttribute,
                 hasHashCodeCombine,
+                suppressPerformanceWarnings,
+                performanceWarningCases,
                 new EquatableArray<CaseModel>(cases));
 
             return new ExtractionResult(model, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
+        }
+
+        private static EquatableArray<string> CollectPerformanceWarningCases(ImmutableArray<CaseModel> cases, PayloadKind payloadKind)
+        {
+            if (payloadKind is not (PayloadKind.ExplicitStruct or PayloadKind.UInt128))
+            {
+                return EquatableArray<string>.Empty;
+            }
+
+            ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
+            foreach (CaseModel c in cases)
+            {
+                if (payloadKind == PayloadKind.ExplicitStruct && c.Kind == CaseKind.CustomUnmanagedStruct)
+                {
+                    builder.Add(c.DisplayName);
+                }
+                else if (payloadKind == PayloadKind.UInt128 && c.ByteSize > 8)
+                {
+                    builder.Add(c.DisplayName);
+                }
+            }
+
+            return new EquatableArray<string>(builder.ToImmutable());
+        }
+
+        private static string FormatCaseList(EquatableArray<string> cases)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < cases.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(", ");
+                }
+
+                sb.Append(cases[i]);
+            }
+
+            return sb.ToString();
         }
 
         private static bool IsValidTargetStruct(INamedTypeSymbol typeSymbol, TypeDeclarationSyntax typeDecl)
@@ -222,54 +397,56 @@ namespace ValueUnions.Generator.Extraction
                 && structSyntax.Modifiers.Any(SyntaxKind.PartialKeyword);
         }
 
-        private static string GetUnsupportedReason(ITypeSymbol caseType)
+        private static bool IsExplicitlyUnsupportedType(ITypeSymbol caseType, out string reason)
         {
             if (caseType.TypeKind == TypeKind.Dynamic)
             {
-                return "dynamic is not supported";
+                reason = "dynamic is not supported";
+                return true;
             }
 
             if (caseType.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
             {
-                return "pointer types are not supported";
+                reason = "pointer types are not supported";
+                return true;
             }
 
             if (caseType.TypeKind == TypeKind.TypeParameter)
             {
-                return "generic type parameters are not supported";
+                reason = "generic type parameters are not supported";
+                return true;
             }
 
             if (caseType.IsRefLikeType)
             {
-                return "ref structs are not supported";
+                reason = "ref structs are not supported";
+                return true;
             }
 
             if (caseType is INamedTypeSymbol { IsUnboundGenericType: true })
             {
-                return "unbound generic types are not supported";
+                reason = "unbound generic types are not supported";
+                return true;
             }
 
             if (caseType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
             {
-                return "Nullable<T> is not supported (empty state is already represented by default(T))";
+                reason = "Nullable<T> is not supported (empty state is already represented by default(T))";
+                return true;
             }
 
-            if (caseType.SpecialType == SpecialType.System_Decimal)
+            reason = string.Empty;
+            return false;
+        }
+
+        private static string GetFallbackUnsupportedReason(ITypeSymbol caseType)
+        {
+            if (caseType.IsValueType && !caseType.IsUnmanagedType)
             {
-                return "16-byte decimal is not supported in v0.1";
+                return "managed structs containing reference fields are not supported";
             }
 
-            if (caseType.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr)
-            {
-                return "native-sized integers (nint/nuint) are not supported in v0.1";
-            }
-
-            if (caseType.TypeKind == TypeKind.Struct)
-            {
-                return "custom structs are not supported in v0.1";
-            }
-
-            return "case type is not supported in v0.1";
+            return "case type is not supported";
         }
 
         private static DiagnosticInfo CreateDiagnostic(
@@ -288,6 +465,101 @@ namespace ValueUnions.Generator.Extraction
             }
 
             return tagName;
+        }
+
+        private static bool TryClassifyWellKnownStructCase(
+            ITypeSymbol caseType,
+            out int byteSize,
+            out string typeName,
+            out string baseTag)
+        {
+            if (caseType is INamedTypeSymbol { Arity: 0, IsValueType: true, IsUnmanagedType: true, IsRefLikeType: false } named)
+            {
+                string metadataName = GetFullMetadataName(named);
+                if (WellKnownStructByteSizes.TryGetValue(metadataName, out byteSize))
+                {
+                    if (named.SpecialType == SpecialType.System_Decimal)
+                    {
+                        typeName = "decimal";
+                        baseTag = "TagDecimal";
+                    }
+                    else
+                    {
+                        typeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                        baseTag = "Tag" + SanitizeIdentifier(named.Name);
+                    }
+
+                    return true;
+                }
+            }
+
+            byteSize = 0;
+            typeName = string.Empty;
+            baseTag = string.Empty;
+            return false;
+        }
+
+        private static bool TryClassifyCustomUnmanagedStructCase(
+            ITypeSymbol caseType,
+            out string typeName,
+            out string baseTag)
+        {
+            if (caseType.IsValueType && caseType.IsUnmanagedType && !caseType.IsRefLikeType)
+            {
+                if (caseType.SpecialType == SpecialType.System_IntPtr)
+                {
+                    typeName = "nint";
+                    baseTag = "TagNInt";
+                    return true;
+                }
+
+                if (caseType.SpecialType == SpecialType.System_UIntPtr)
+                {
+                    typeName = "nuint";
+                    baseTag = "TagNUInt";
+                    return true;
+                }
+
+                typeName = caseType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                baseTag = "Tag" + BuildTagIdentifier(caseType);
+                return true;
+            }
+
+            typeName = string.Empty;
+            baseTag = string.Empty;
+            return false;
+        }
+
+        private static string GetFullMetadataName(INamedTypeSymbol symbol)
+        {
+            var stack = new Stack<string>();
+            INamedTypeSymbol? current = symbol;
+            while (current is not null)
+            {
+                stack.Push(current.MetadataName);
+                current = current.ContainingType;
+            }
+
+            var sb = new StringBuilder();
+            if (symbol.ContainingNamespace is { IsGlobalNamespace: false } ns)
+            {
+                sb.Append(ns.ToDisplayString());
+                sb.Append('.');
+            }
+
+            bool first = true;
+            while (stack.Count > 0)
+            {
+                if (!first)
+                {
+                    sb.Append('+');
+                }
+
+                sb.Append(stack.Pop());
+                first = false;
+            }
+
+            return sb.ToString();
         }
 
         private static bool TryClassifyReferenceCase(
@@ -578,6 +850,115 @@ namespace ValueUnions.Generator.Extraction
                 }
             }
 
+            return false;
+        }
+
+        private static StructBitCastMode DetermineStructBitCastMode(Compilation compilation, bool hasUnsafeBitCast)
+        {
+            bool hasUnsafeAs = HasUnsafeAsAndUnalignedMethods(compilation);
+            if (hasUnsafeBitCast && hasUnsafeAs)
+            {
+                return StructBitCastMode.UnsafeBitCast;
+            }
+
+            if (hasUnsafeAs)
+            {
+                return StructBitCastMode.UnsafeAs;
+            }
+
+            INamedTypeSymbol? memoryMarshal = compilation.GetTypeByMetadataName(MemoryMarshalMetadataName);
+            if (memoryMarshal is not null &&
+                HasPublicStaticMethod(memoryMarshal, "Read") &&
+                TryGetMemoryMarshalWriteRefKind(memoryMarshal, out RefKind writeRefKind))
+            {
+                return writeRefKind == RefKind.Ref
+                    ? StructBitCastMode.MemoryMarshalRef
+                    : StructBitCastMode.MemoryMarshalIn;
+            }
+
+            return StructBitCastMode.UnsafePointer;
+        }
+
+        private static bool HasUnsafeAsAndUnalignedMethods(Compilation compilation)
+        {
+            INamedTypeSymbol? unsafeType = compilation.GetTypeByMetadataName(UnsafeMetadataName);
+            if (unsafeType is null)
+            {
+                return false;
+            }
+
+            bool hasAs = false;
+            foreach (ISymbol member in unsafeType.GetMembers("As"))
+            {
+                if (member is IMethodSymbol method &&
+                    method.IsStatic &&
+                    method.DeclaredAccessibility == Accessibility.Public &&
+                    method.TypeParameters.Length == 2 &&
+                    method.Parameters.Length == 1 &&
+                    method.Parameters[0].RefKind == RefKind.Ref)
+                {
+                    hasAs = true;
+                    break;
+                }
+            }
+
+            if (!hasAs)
+            {
+                return false;
+            }
+
+            bool hasReadUnaligned = false;
+            foreach (ISymbol member in unsafeType.GetMembers("ReadUnaligned"))
+            {
+                if (member is IMethodSymbol method &&
+                    method.IsStatic &&
+                    method.DeclaredAccessibility == Accessibility.Public &&
+                    method.TypeParameters.Length == 1 &&
+                    method.Parameters.Length == 1 &&
+                    method.Parameters[0].RefKind is RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter)
+                {
+                    hasReadUnaligned = true;
+                    break;
+                }
+            }
+
+            if (!hasReadUnaligned)
+            {
+                return false;
+            }
+
+            foreach (ISymbol member in unsafeType.GetMembers("WriteUnaligned"))
+            {
+                if (member is IMethodSymbol method &&
+                    method.IsStatic &&
+                    method.DeclaredAccessibility == Accessibility.Public &&
+                    method.TypeParameters.Length == 1 &&
+                    method.Parameters.Length == 2 &&
+                    method.Parameters[0].RefKind == RefKind.Ref)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryGetMemoryMarshalWriteRefKind(INamedTypeSymbol memoryMarshal, out RefKind refKind)
+        {
+            foreach (ISymbol member in memoryMarshal.GetMembers("Write"))
+            {
+                if (member is IMethodSymbol method &&
+                    method.IsStatic &&
+                    method.DeclaredAccessibility == Accessibility.Public &&
+                    method.TypeParameters.Length == 1 &&
+                    method.Parameters.Length == 2)
+                {
+                    refKind = method.Parameters[1].RefKind;
+                    return refKind is RefKind.Ref or RefKind.In;
+                }
+            }
+
+            refKind = RefKind.None;
             return false;
         }
 

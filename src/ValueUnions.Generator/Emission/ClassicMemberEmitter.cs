@@ -83,7 +83,7 @@ namespace ValueUnions.Generator.Emission
             {
                 string valueExpr = c.IsReference
                     ? $"({c.TypeName})_ref!"
-                    : PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                    : PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                 sb.Append(bodyIndent).Append("        case ").Append(c.TagName).AppendLine(":");
                 sb.Append(bodyIndent).Append("            return on").Append(c.CaseName).Append('(').Append(valueExpr).AppendLine(");");
             }
@@ -116,7 +116,7 @@ namespace ValueUnions.Generator.Emission
             {
                 string valueExpr = c.IsReference
                     ? $"({c.TypeName})_ref!"
-                    : PayloadBitExpressions.GetReadExpression(c, "_bits", model);
+                    : PayloadBitExpressions.GetReadExpression(c, string.Empty, model);
                 sb.Append(bodyIndent).Append("        case ").Append(c.TagName).AppendLine(":");
                 sb.Append(bodyIndent).Append("            on").Append(c.CaseName).Append('(').Append(valueExpr).AppendLine(");");
                 sb.Append(bodyIndent).AppendLine("            return;");
