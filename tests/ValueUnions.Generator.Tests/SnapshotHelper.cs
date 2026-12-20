@@ -21,18 +21,35 @@ internal static class SnapshotHelper
         RunGeneratorWithDiagnostics(
             string source,
             bool allowUnsafe = false,
-            LanguageVersion languageVersion = LanguageVersion.Preview)
+            LanguageVersion languageVersion = LanguageVersion.Preview,
+            string[]? preprocessorSymbols = null)
     {
-        SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(languageVersion));
-        CSharpCompilation compilation = CreateCompilation(new[] { syntaxTree }, allowUnsafe);
+        var (runResult, generatorDiagnostics, outputCompilation) =
+            RunGeneratorWithCompilation(source, allowUnsafe, languageVersion, preprocessorSymbols);
+        return (runResult, generatorDiagnostics, outputCompilation.GetDiagnostics());
+    }
+
+    public static (GeneratorDriverRunResult RunResult, ImmutableArray<Diagnostic> GeneratorDiagnostics, Compilation OutputCompilation)
+        RunGeneratorWithCompilation(
+            string source,
+            bool allowUnsafe = false,
+            LanguageVersion languageVersion = LanguageVersion.Preview,
+            string[]? preprocessorSymbols = null,
+            bool classic = false)
+    {
+        var parseOptions = new CSharpParseOptions(languageVersion, preprocessorSymbols: preprocessorSymbols);
+        SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
+        CSharpCompilation compilation = classic
+            ? CreateClassicCompilation(new[] { syntaxTree })
+            : CreateCompilation(new[] { syntaxTree }, allowUnsafe);
 
         var generator = new ValueUnionGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: new[] { generator.AsSourceGenerator() },
-            parseOptions: new CSharpParseOptions(languageVersion));
+            parseOptions: parseOptions);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation outputCompilation, out ImmutableArray<Diagnostic> generatorDiagnostics);
-        return (driver.GetRunResult(), generatorDiagnostics, outputCompilation.GetDiagnostics());
+        return (driver.GetRunResult(), generatorDiagnostics, outputCompilation);
     }
 
     public static GeneratorDriverRunResult RunClassicGenerator(string source, LanguageVersion languageVersion = LanguageVersion.CSharp9)

@@ -66,5 +66,15 @@ namespace ValueUnions.Generator.Diagnostics
             isEnabledByDefault: true,
             description: "Unions containing unknown custom unmanaged structs fall back to a nested LayoutKind.Explicit Payload (inhibiting JIT struct promotion), and unions with >8-byte value payloads require a wider 16-byte+ payload (increasing copy/ABI cost).",
             helpLinkUri: HelpLinkBase + "vu006");
+
+        public static readonly DiagnosticDescriptor MultipleValueUnionAttributes = new DiagnosticDescriptor(
+            id: "VU007",
+            title: "Multiple ValueUnion attributes",
+            messageFormat: "Type '{0}' has more than one [ValueUnion] attribute; use either [ValueUnion(typeof(...))] or [ValueUnion<...>], not both",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "A union struct must declare its case types with exactly one [ValueUnion] attribute (either the typeof form or the generic form).",
+            helpLinkUri: HelpLinkBase + "vu007");
     }
 }

@@ -62,7 +62,7 @@ public readonly partial struct NativeIntUnion;
 
 // Benchmark-paired unions
 [ValueUnion(typeof(Guid), typeof(int), SuppressPerformanceWarnings = true)]
-public readonly partial struct GuidOrInt;
+public readonly partial struct  GuidOrInt;
 
 [ValueUnion(typeof(decimal), typeof(int), SuppressPerformanceWarnings = true)]
 public readonly partial struct DecimalOrInt;

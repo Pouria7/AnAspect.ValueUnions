@@ -14,7 +14,7 @@
     <Deterministic>true</Deterministic>
 
     <PackageId>AnAspect.ValueUnions</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.4</Version>
     <Title>AnAspect.ValueUnions</Title>
     <Authors>Pouria7</Authors>
     <Company>AnAspect</Company>

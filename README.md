@@ -36,7 +36,17 @@ public readonly partial struct NumericValue;
 // Tier 2 / Tier 3 Hybrid Layout: well-known <=16B structs, custom unmanaged structs, or reference types
 [ValueUnion(typeof(Guid), typeof(decimal), typeof(string), SuppressPerformanceWarnings = true)]
 public readonly partial struct IdOrAmount;
+
+// Closed generics, nested generics and arrays work with typeof on every target, including Unity (C# 9)
+[ValueUnion(typeof(List<int>), typeof(Dictionary<string, List<int>>), typeof(int[]), typeof(long))]
+public readonly partial struct Payload;
+
+// C# 11+ / .NET 7+ only: generic attribute form (arity 2-4), same output as the typeof form
+[ValueUnion<int, long>]
+public readonly partial struct IntOrLong;
 ```
+
+> The generic `ValueUnionAttribute<...>` classes are only compiled when `NET7_0_OR_GREATER` is defined and `UNITY_5_3_OR_NEWER` is not, so Unity and other C# 9 projects never see them. Define `VALUEUNIONS_GENERIC_ATTRIBUTES` to force them on, or `VALUEUNIONS_DISABLE_GENERIC_ATTRIBUTES` to force them off (e.g. `net8.0` with `LangVersion` < 11).
 
 **Usage — automatically adapts to your target framework:**
 
@@ -170,6 +180,7 @@ Offset (bytes):   0..7            8..15           16   17..23
 | [`VU004`](#vu004) | Warning | All cases are reference types — built-in C# 15 `union` (or `object?`) is already optimal. |
 | [`VU005`](#vu005) | Warning | Fewer than 2 or more than 8 cases declared. |
 | [`VU006`](#vu006) | Warning | Union uses Tier 3 `LayoutKind.Explicit` `Payload` or `>8B` value payload; suppressible via `SuppressPerformanceWarnings = true`. |
+| [`VU007`](#vu007) | Error | Both `[ValueUnion(typeof(...))]` and `[ValueUnion<...>]` applied to the same struct. |
 
 - <a id="vu001"></a>**VU001:** Ensure the annotated type is a top-level, non-generic `readonly partial struct` without `ref`.
 - <a id="vu002"></a>**VU002:** Remove duplicate `typeof(...)` entries (including aliases like `int` and `System.Int32`).

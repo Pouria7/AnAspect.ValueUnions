@@ -87,23 +87,31 @@ namespace ValueUnions.Generator.Extraction
             LocationInfo attributeLocation = LocationInfo.FromLocation(
                 attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? typeDecl.Identifier.GetLocation());
 
-            if (attribute.ConstructorArguments.Length != 1)
+            // [ValueUnion(...)] and [ValueUnion<...>] are distinct attribute classes, so both can be applied to the
+            // same struct. Only the provider for the lowest arity handles the struct (and reports VU007); the others
+            // bail out so the same hint name is never emitted twice.
+            int unionAttributeCount = CountUnionAttributes(typeSymbol, out int lowestArity);
+            if (unionAttributeCount > 1)
+            {
+                if (GetUnionAttributeArity(attribute) == lowestArity)
+                {
+                    diagnostics.Add(CreateDiagnostic(DiagnosticDescriptors.MultipleValueUnionAttributes, targetLocation, typeSymbol.Name));
+                }
+
+                return new ExtractionResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
+            }
+
+            if (!TryGetCaseTypes(attribute, out List<ITypeSymbol?> caseTypes))
             {
                 return new ExtractionResult(null, EquatableArray<DiagnosticInfo>.Empty);
             }
 
-            TypedConstant casesArg = attribute.ConstructorArguments[0];
-            if (casesArg.Kind != TypedConstantKind.Array || casesArg.Values.IsDefault)
-            {
-                return new ExtractionResult(null, EquatableArray<DiagnosticInfo>.Empty);
-            }
-
-            if (casesArg.Values.Length > MaxCaseCount)
+            if (caseTypes.Count > MaxCaseCount)
             {
                 diagnostics.Add(CreateDiagnostic(
                     DiagnosticDescriptors.UnsupportedCaseType,
                     attributeLocation,
-                    $"{casesArg.Values.Length} cases",
+                    $"{caseTypes.Count} cases",
                     typeSymbol.Name,
                     $"maximum of {MaxCaseCount} case types exceeded"));
                 return new ExtractionResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
@@ -130,7 +138,7 @@ namespace ValueUnions.Generator.Extraction
             bool hasNotNullWhenAttribute = compilation.GetTypeByMetadataName(NotNullWhenAttributeMetadataName) is not null;
             bool hasHashCodeCombine = HasHashCodeCombineMethod(compilation);
 
-            ImmutableArray<CaseModel>.Builder caseBuilder = ImmutableArray.CreateBuilder<CaseModel>(casesArg.Values.Length);
+            ImmutableArray<CaseModel>.Builder caseBuilder = ImmutableArray.CreateBuilder<CaseModel>(caseTypes.Count);
             var seenTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             var usedTags = new HashSet<string>(StringComparer.Ordinal) { "TagEmpty" };
             int maxByteSize = 0;
@@ -138,9 +146,9 @@ namespace ValueUnions.Generator.Extraction
             byte tag = 1;
             bool hasError = false;
 
-            foreach (TypedConstant element in casesArg.Values)
+            foreach (ITypeSymbol? element in caseTypes)
             {
-                if (element.Value is not ITypeSymbol caseType)
+                if (element is not ITypeSymbol caseType)
                 {
                     hasError = true;
                     continue;
@@ -343,6 +351,81 @@ namespace ValueUnions.Generator.Extraction
                 new EquatableArray<CaseModel>(cases));
 
             return new ExtractionResult(model, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
+        }
+
+        /// <summary>
+        /// Reads case types from either attribute form, keeping the full <see cref="ITypeSymbol"/>:
+        /// <c>[ValueUnion(typeof(A), typeof(B))]</c> (constructor <c>params Type[]</c>) or
+        /// <c>[ValueUnion&lt;A, B&gt;]</c> (attribute type arguments, C# 11+).
+        /// </summary>
+        private static bool TryGetCaseTypes(AttributeData attribute, out List<ITypeSymbol?> caseTypes)
+        {
+            caseTypes = new List<ITypeSymbol?>();
+
+            if (attribute.AttributeClass is { IsGenericType: true } genericAttribute)
+            {
+                foreach (ITypeSymbol typeArgument in genericAttribute.TypeArguments)
+                {
+                    caseTypes.Add(typeArgument);
+                }
+
+                return true;
+            }
+
+            if (attribute.ConstructorArguments.Length != 1)
+            {
+                return false;
+            }
+
+            TypedConstant casesArg = attribute.ConstructorArguments[0];
+            if (casesArg.Kind != TypedConstantKind.Array || casesArg.Values.IsDefault)
+            {
+                return false;
+            }
+
+            foreach (TypedConstant element in casesArg.Values)
+            {
+                caseTypes.Add(element.Value as ITypeSymbol);
+            }
+
+            return true;
+        }
+
+        private static int CountUnionAttributes(INamedTypeSymbol typeSymbol, out int lowestArity)
+        {
+            int count = 0;
+            lowestArity = int.MaxValue;
+            foreach (AttributeData candidate in typeSymbol.GetAttributes())
+            {
+                int arity = GetUnionAttributeArity(candidate);
+                if (arity < 0)
+                {
+                    continue;
+                }
+
+                count++;
+                if (arity < lowestArity)
+                {
+                    lowestArity = arity;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>Returns the arity of a ValueUnionAttribute (0, 2, 3, 4), or -1 for unrelated attributes.</summary>
+        private static int GetUnionAttributeArity(AttributeData attribute)
+        {
+            INamedTypeSymbol? attributeClass = attribute.AttributeClass;
+            if (attributeClass is null ||
+                attributeClass.Name != "ValueUnionAttribute" ||
+                attributeClass.ContainingType is not null ||
+                attributeClass.ContainingNamespace?.ToDisplayString() != "AnAspect.ValueUnions")
+            {
+                return -1;
+            }
+
+            return attributeClass.Arity;
         }
 
         private static EquatableArray<string> CollectPerformanceWarningCases(ImmutableArray<CaseModel> cases, PayloadKind payloadKind)

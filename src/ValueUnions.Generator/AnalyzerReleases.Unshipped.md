@@ -10,3 +10,4 @@ VU003 | ValueUnions | Error | UnsupportedCaseType
 VU004 | ValueUnions | Warning | AllReferenceCases
 VU005 | ValueUnions | Warning | CaseCountOutOfRecommendedRange
 VU006 | ValueUnions | Warning | PerformanceLayoutFallback
+VU007 | ValueUnions | Error | MultipleValueUnionAttributes
