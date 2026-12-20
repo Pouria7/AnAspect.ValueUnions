@@ -44,8 +44,10 @@ namespace ValueUnions.Generator.Extraction
 
             // 16-byte fixed-size unmanaged structs
             { "System.Guid", 16 },
-            // System.Decimal omitted on purpose: BitCast was slower than boxing in benchmarks
-            // (likely STLF stalls). It falls back to the explicit-layout path instead.
+            // Kept in Tier 2 for consistent layout rules and to avoid pulling mixed unions
+            // (e.g. GuidOrDecimal) into Tier 3 / 32-byte alignment, despite STLF stalls on
+            // isolated DecimalOrInt BitCast microbenchmarks.
+            { "System.Decimal", 16 },
             { "System.DateTimeOffset", 16 },
             { "System.Int128", 16 },
             { "System.UInt128", 16 },
