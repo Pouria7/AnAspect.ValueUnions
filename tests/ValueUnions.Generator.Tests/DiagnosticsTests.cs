@@ -11,6 +11,9 @@ public class DiagnosticsTests
     [InlineData("public readonly struct NotPartial { }")]
     [InlineData("public readonly partial struct GenericUnion<T>;")]
     [InlineData("public readonly ref partial struct RefStructUnion;")]
+    [InlineData("public readonly partial record struct PositionalRecordUnion(int X);")]
+    [InlineData("public partial record struct NotReadOnlyRecord;")]
+    [InlineData("public partial record RecordClassUnion;")]
     public void VU001_InvalidTargetStruct_ReportsError(string declaration)
     {
         string source = $$"""
@@ -63,6 +66,30 @@ public class DiagnosticsTests
         var (_, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
         Assert.Empty(diagnostics);
         Assert.Empty(compDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void VU001_ValidReadonlyPartialRecordStruct_EmitsRecordStructWithoutSynthesizedMembers()
+    {
+        const string source = """
+            using AnAspect.ValueUnions;
+
+            namespace DiagTest;
+
+            [ValueUnion(typeof(int), typeof(bool))]
+            public readonly partial record struct ValidRecordUnion;
+            """;
+
+        var (result, diagnostics, compDiagnostics) = SnapshotHelper.RunGeneratorWithDiagnostics(source);
+        Assert.Empty(diagnostics);
+        Assert.Empty(compDiagnostics.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning));
+
+        SyntaxTree generated = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("DiagTest.ValidRecordUnion.g.cs", StringComparison.Ordinal));
+        string code = generated.GetText().ToString();
+        Assert.Contains("public readonly partial record struct ValidRecordUnion", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("public override bool Equals(object? obj)", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("operator ==", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("operator !=", code, StringComparison.Ordinal);
     }
 
     [Theory]

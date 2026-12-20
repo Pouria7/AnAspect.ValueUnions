@@ -25,18 +25,19 @@ namespace ValueUnions.Generator.Emission
 
             EmitPerformanceXmlDoc(sb, model, indent);
 
+            string structKeyword = model.IsRecord ? " readonly partial record struct " : " readonly partial struct ";
             if (model.IsUnionMode)
             {
                 sb.Append(indent).AppendLine("[global::System.Runtime.CompilerServices.Union]");
                 sb.Append(indent).Append(model.Accessibility)
-                    .Append(" readonly partial struct ").Append(model.Name)
+                    .Append(structKeyword).Append(model.Name)
                     .Append(" : global::System.Runtime.CompilerServices.IUnion, global::System.IEquatable<")
                     .Append(model.Name).AppendLine(">");
             }
             else
             {
                 sb.Append(indent).Append(model.Accessibility)
-                    .Append(" readonly partial struct ").Append(model.Name)
+                    .Append(structKeyword).Append(model.Name)
                     .Append(" : global::System.IEquatable<")
                     .Append(model.Name).AppendLine(">");
             }
@@ -422,8 +423,11 @@ namespace ValueUnions.Generator.Emission
             }
 
             sb.AppendLine();
-            sb.Append(bodyIndent).Append("public override bool Equals(object? obj) => obj is ").Append(model.Name).AppendLine(" other && Equals(other);");
-            sb.AppendLine();
+            if (!model.IsRecord)
+            {
+                sb.Append(bodyIndent).Append("public override bool Equals(object? obj) => obj is ").Append(model.Name).AppendLine(" other && Equals(other);");
+                sb.AppendLine();
+            }
         }
 
         private static void EmitGetHashCode(StringBuilder sb, UnionModel model, string bodyIndent)
@@ -527,6 +531,11 @@ namespace ValueUnions.Generator.Emission
 
         private static void EmitOperators(StringBuilder sb, UnionModel model, string bodyIndent)
         {
+            if (model.IsRecord)
+            {
+                return;
+            }
+
             sb.Append(bodyIndent).Append("public static bool operator ==(").Append(model.Name).Append(" left, ").Append(model.Name).AppendLine(" right) => left.Equals(right);");
             sb.AppendLine();
             sb.Append(bodyIndent).Append("public static bool operator !=(").Append(model.Name).Append(" left, ").Append(model.Name).AppendLine(" right) => !left.Equals(right);");

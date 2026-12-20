@@ -72,7 +72,7 @@ namespace ValueUnions.Generator.Extraction
 
             LocationInfo targetLocation = LocationInfo.FromLocation(typeDecl.Identifier.GetLocation());
 
-            if (!IsValidTargetStruct(typeSymbol, typeDecl))
+            if (!IsValidTargetStruct(typeSymbol, typeDecl, out bool isRecordStruct))
             {
                 diagnostics.Add(CreateDiagnostic(DiagnosticDescriptors.InvalidTargetType, targetLocation, typeSymbol.Name));
                 return new ExtractionResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
@@ -340,6 +340,7 @@ namespace ValueUnions.Generator.Extraction
                 typeSymbol.Name,
                 hintName,
                 isUnionMode,
+                isRecordStruct,
                 payloadKind,
                 singleBitCastMode,
                 doubleBitCastMode,
@@ -467,9 +468,21 @@ namespace ValueUnions.Generator.Extraction
             return sb.ToString();
         }
 
-        private static bool IsValidTargetStruct(INamedTypeSymbol typeSymbol, TypeDeclarationSyntax typeDecl)
+        private static bool IsValidTargetStruct(INamedTypeSymbol typeSymbol, TypeDeclarationSyntax typeDecl, out bool isRecordStruct)
         {
-            if (typeDecl is not StructDeclarationSyntax structSyntax)
+            isRecordStruct = false;
+
+            if (typeDecl is RecordDeclarationSyntax recordSyntax)
+            {
+                if (!recordSyntax.IsKind(SyntaxKind.RecordStructDeclaration) ||
+                    recordSyntax.ParameterList is { Parameters.Count: > 0 })
+                {
+                    return false;
+                }
+
+                isRecordStruct = true;
+            }
+            else if (typeDecl is not StructDeclarationSyntax)
             {
                 return false;
             }
@@ -479,8 +492,8 @@ namespace ValueUnions.Generator.Extraction
                 return false;
             }
 
-            return structSyntax.Modifiers.Any(SyntaxKind.ReadOnlyKeyword)
-                && structSyntax.Modifiers.Any(SyntaxKind.PartialKeyword);
+            return typeDecl.Modifiers.Any(SyntaxKind.ReadOnlyKeyword)
+                && typeDecl.Modifiers.Any(SyntaxKind.PartialKeyword);
         }
 
         private static bool IsExplicitlyUnsupportedType(ITypeSymbol caseType, out string reason)

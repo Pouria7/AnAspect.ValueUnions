@@ -56,6 +56,7 @@ namespace ValueUnions.Generator.Model
             string name,
             string hintName,
             bool isUnionMode,
+            bool isRecord,
             PayloadKind payloadKind,
             FloatBitCastMode singleBitCastMode,
             FloatBitCastMode doubleBitCastMode,
@@ -71,6 +72,7 @@ namespace ValueUnions.Generator.Model
             Name = name;
             HintName = hintName;
             IsUnionMode = isUnionMode;
+            IsRecord = isRecord;
             PayloadKind = payloadKind;
             SingleBitCastMode = singleBitCastMode;
             DoubleBitCastMode = doubleBitCastMode;
@@ -87,6 +89,7 @@ namespace ValueUnions.Generator.Model
         public string Name { get; }
         public string HintName { get; }
         public bool IsUnionMode { get; }
+        public bool IsRecord { get; }
         public PayloadKind PayloadKind { get; }
         public FloatBitCastMode SingleBitCastMode { get; }
         public FloatBitCastMode DoubleBitCastMode { get; }
@@ -279,6 +282,7 @@ namespace ValueUnions.Generator.Model
                 && StringComparer.Ordinal.Equals(Name, other.Name)
                 && StringComparer.Ordinal.Equals(HintName, other.HintName)
                 && IsUnionMode == other.IsUnionMode
+                && IsRecord == other.IsRecord
                 && PayloadKind == other.PayloadKind
                 && SingleBitCastMode == other.SingleBitCastMode
                 && DoubleBitCastMode == other.DoubleBitCastMode
@@ -302,6 +306,7 @@ namespace ValueUnions.Generator.Model
                 hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Name);
                 hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(HintName);
                 hash = (hash * 31) + (IsUnionMode ? 1 : 0);
+                hash = (hash * 31) + (IsRecord ? 1 : 0);
                 hash = (hash * 31) + (int)PayloadKind;
                 hash = (hash * 31) + (int)SingleBitCastMode;
                 hash = (hash * 31) + (int)DoubleBitCastMode;
