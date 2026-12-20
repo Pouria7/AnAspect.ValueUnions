@@ -68,4 +68,4 @@ public readonly partial struct  GuidOrInt;
 public readonly partial struct DecimalOrInt;
 
 [ValueUnion(typeof(CustomPoint2D), typeof(int), SuppressPerformanceWarnings = true)]
-public readonly partial struct CustomPointOrInt;
+public record partial struct CustomPointOrInt;
