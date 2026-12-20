@@ -25,6 +25,7 @@ Declare a top-level, non-generic `readonly partial struct` with `[ValueUnion(...
 
 ```csharp
 using System;
+using System.Collections.Generic;
 using AnAspect.ValueUnions;
 
 namespace MyApp;
@@ -170,7 +171,7 @@ Offset (bytes):   0..7            8..15           16   17..23
 </details>
 
 <details>
-<summary><strong>3. Diagnostics Reference (<code>VU001</code>–<code>VU006</code>)</strong></summary>
+<summary><strong>3. Diagnostics Reference (<code>VU001</code>–<code>VU007</code>)</strong></summary>
 
 | ID | Severity | Meaning |
 |---|---|---|
@@ -188,6 +189,7 @@ Offset (bytes):   0..7            8..15           16   17..23
 - <a id="vu004"></a>**VU004:** Reference-only unions add an extra `_tag` byte and padding without eliminating any boxing.
 - <a id="vu005"></a>**VU005:** Unions outside 2–8 cases often indicate either an unnecessary wrapper (`< 2`) or a hierarchy/AST candidate (`> 8`).
 - <a id="vu006"></a>**VU006:** Names the exact case type(s) triggering Tier 3 `LayoutKind.Explicit` (which can inhibit JIT struct promotion) or a `16B` (`24B+` total) payload. Set `SuppressPerformanceWarnings = true` on `[ValueUnion]` to suppress both `VU006` and the generated XML doc warning.
+- <a id="vu007"></a>**VU007:** A union struct cannot combine `[ValueUnion(typeof(...))]` and `[ValueUnion<...>]`; use only one form.
 
 </details>
 

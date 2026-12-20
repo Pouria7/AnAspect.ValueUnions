@@ -28,6 +28,8 @@ With `ValueUnions`, the tag value is a 2-line declaration in [`TagValue.cs`](Tag
 public readonly partial struct TagValue;
 ```
 
+> On C# 11+ / `.NET 7+` (omitted on Unity / C# 9), you can write the equivalent generic attribute form: `[ValueUnion<int, float, bool, string>]`.
+
 - **Layout:** `object? _ref` (8 B) + `uint _bits` (4 B) + `byte _tag` (1 B) + 3 B padding = **16 bytes** (`MetricTag(string Key, TagValue Value)` = **24 bytes**).
 - **`int`, `float`, and `bool`** live inline in `_bits` with **zero heap allocations**.
 - **`string`** shares `_ref` without any extra wrapper object.

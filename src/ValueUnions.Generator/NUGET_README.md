@@ -28,6 +28,10 @@ public readonly partial struct NumericValue;
 
 [ValueUnion(typeof(Guid), typeof(decimal), typeof(string), SuppressPerformanceWarnings = true)]
 public readonly partial struct IdOrAmount;
+
+// C# 11+ / .NET 7+ only (omitted on Unity / C# 9): generic attribute form (arity 2-4)
+[ValueUnion<int, long>]
+public readonly partial struct IntOrLong;
 ```
 
 On `.NET 11+`:
@@ -46,4 +50,4 @@ string text = n.Match(i => $"{i}", b => $"{b}", f => $"{f}");
 
 ![AnAspect.ValueUnions v0.2.0 Benchmark Highlights](https://raw.githubusercontent.com/Pouria7/AnAspect.ValueUnions/master/assets/benchmarks/v0.2.0-benchmarks.png)
 
-Full documentation, diagnostics (`VU001`–`VU006`), memory layouts, and benchmarks: **[github.com/Pouria7/AnAspect.ValueUnions](https://github.com/Pouria7/AnAspect.ValueUnions)**
+Full documentation, diagnostics (`VU001`–`VU007`), memory layouts, and benchmarks: **[github.com/Pouria7/AnAspect.ValueUnions](https://github.com/Pouria7/AnAspect.ValueUnions)**
