@@ -1,6 +1,6 @@
 # AnAspect.ValueUnions
 
-> **Experimental (`v0.2.4`):** Zero-dependency Roslyn incremental source generator (`IIncrementalGenerator`) for allocation-free custom union structs. APIs and diagnostics may evolve before `1.0.0`.
+> **Experimental (`v0.2.6`):** Zero-dependency Roslyn incremental source generator (`IIncrementalGenerator`) for allocation-free custom union structs. APIs and diagnostics may evolve before `1.0.0`.
 
 ## Why AnAspect.ValueUnions
 
@@ -48,6 +48,6 @@ string text = n.Match(i => $"{i}", b => $"{b}", f => $"{f}");
 
 ## Benchmark Highlights (`.NET 11.0.1`, 1M items)
 
-![AnAspect.ValueUnions v0.2.4 Benchmark Highlights](https://raw.githubusercontent.com/Pouria7/AnAspect.ValueUnions/master/assets/benchmarks/v0.2.0-benchmarks.png)
+![AnAspect.ValueUnions v0.2.6 Benchmark Highlights](https://raw.githubusercontent.com/Pouria7/AnAspect.ValueUnions/master/assets/benchmarks/v0.2.0-benchmarks.png)
 
 Full documentation, diagnostics (`VU001`–`VU007`), memory layouts, and benchmarks: **[github.com/Pouria7/AnAspect.ValueUnions](https://github.com/Pouria7/AnAspect.ValueUnions)**

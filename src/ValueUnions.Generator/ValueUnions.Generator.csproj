@@ -14,7 +14,7 @@
     <Deterministic>true</Deterministic>
 
     <PackageId>AnAspect.ValueUnions</PackageId>
-    <Version>0.2.4</Version>
+    <Version>0.2.6</Version>
     <Title>AnAspect.ValueUnions</Title>
     <Authors>Pouria7</Authors>
     <Company>AnAspect</Company>
@@ -27,7 +27,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>v0.2.4 Hybrid Layout: adds Tier 2 well-known &lt;=16B unmanaged structs (DateTime, TimeSpan, DateOnly, TimeOnly, decimal, Guid, DateTimeOffset, Int128, UInt128, System.Numerics and Unity Vector/Quaternion/Color types with zero external references) without LayoutKind.Explicit, Tier 3 arbitrary unmanaged structs (including nint/nuint and closed generics) via nested explicit Payload, VU006 performance transparency warnings + XML doc comments, SuppressPerformanceWarnings = true opt-out, EqualityComparer&lt;T&gt;.Default struct equality, and safe MemoryMarshal fallback on netstandard2.1.</PackageReleaseNotes>
+    <PackageReleaseNotes>v0.2.6 Hybrid Layout: adds Tier 2 well-known &lt;=16B unmanaged structs (DateTime, TimeSpan, DateOnly, TimeOnly, decimal, Guid, DateTimeOffset, Int128, UInt128, System.Numerics and Unity Vector/Quaternion/Color types with zero external references) without LayoutKind.Explicit, Tier 3 arbitrary unmanaged structs (including nint/nuint and closed generics) via nested explicit Payload, VU006 performance transparency warnings + XML doc comments, SuppressPerformanceWarnings = true opt-out, EqualityComparer&lt;T&gt;.Default struct equality, and safe MemoryMarshal fallback on netstandard2.1.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
