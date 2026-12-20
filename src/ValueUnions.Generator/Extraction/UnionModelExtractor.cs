@@ -43,8 +43,9 @@ namespace ValueUnions.Generator.Extraction
             { "Unity.Mathematics.float3", 12 },
 
             // 16-byte fixed-size unmanaged structs
-            { "System.Decimal", 16 },
             { "System.Guid", 16 },
+            // System.Decimal omitted on purpose: BitCast was slower than boxing in benchmarks
+            // (likely STLF stalls). It falls back to the explicit-layout path instead.
             { "System.DateTimeOffset", 16 },
             { "System.Int128", 16 },
             { "System.UInt128", 16 },

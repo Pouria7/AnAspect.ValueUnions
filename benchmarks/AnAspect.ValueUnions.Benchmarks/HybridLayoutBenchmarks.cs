@@ -83,6 +83,37 @@ public class HybridCreateAndSwitchBenchmarks
     }
 
     [Benchmark]
+    public decimal HandyValueUnionVec_DecimalOrInt()
+    {
+        decimal acc = 0m;
+        for (int i = 0; i < BenchmarkData.Count; i++)
+        {
+            HandWritten.IntOrDecimalVec u = (i & 1) == 0 ? (decimal)i * 1.25m : i;
+            acc += u switch
+            {
+                decimal d => d,
+                int v => v,
+            };
+        }
+        return acc;
+    }
+    [Benchmark]
+    public decimal HandyValueUnionLE_DecimalOrInt()
+    {
+        decimal acc = 0m;
+        for (int i = 0; i < BenchmarkData.Count; i++)
+        {
+            HandWritten.DecimalOrIntLE u = (i & 1) == 0 ? (decimal)i * 1.25m : i;
+            acc += u switch
+            {
+                decimal d => d,
+                int v => v,
+            };
+        }
+        return acc;
+    }
+
+    [Benchmark]
     public long ValueUnion_CustomStructOrInt()
     {
         long acc = 0;
