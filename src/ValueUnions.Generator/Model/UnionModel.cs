@@ -48,58 +48,23 @@ namespace ValueUnions.Generator.Model
         CustomUnmanagedStruct = 16,
     }
 
-    internal sealed class UnionModel : IEquatable<UnionModel>
+    internal sealed record UnionModel(
+        string? Namespace,
+        string Accessibility,
+        string Name,
+        string HintName,
+        bool IsUnionMode,
+        bool IsRecord,
+        PayloadKind PayloadKind,
+        FloatBitCastMode SingleBitCastMode,
+        FloatBitCastMode DoubleBitCastMode,
+        StructBitCastMode StructBitCastMode,
+        bool HasNotNullWhenAttribute,
+        bool HasHashCodeCombine,
+        bool SuppressPerformanceWarnings,
+        EquatableArray<string> PerformanceWarningCases,
+        EquatableArray<CaseModel> Cases)
     {
-        public UnionModel(
-            string? @namespace,
-            string accessibility,
-            string name,
-            string hintName,
-            bool isUnionMode,
-            bool isRecord,
-            PayloadKind payloadKind,
-            FloatBitCastMode singleBitCastMode,
-            FloatBitCastMode doubleBitCastMode,
-            StructBitCastMode structBitCastMode,
-            bool hasNotNullWhenAttribute,
-            bool hasHashCodeCombine,
-            bool suppressPerformanceWarnings,
-            EquatableArray<string> performanceWarningCases,
-            EquatableArray<CaseModel> cases)
-        {
-            Namespace = @namespace;
-            Accessibility = accessibility;
-            Name = name;
-            HintName = hintName;
-            IsUnionMode = isUnionMode;
-            IsRecord = isRecord;
-            PayloadKind = payloadKind;
-            SingleBitCastMode = singleBitCastMode;
-            DoubleBitCastMode = doubleBitCastMode;
-            StructBitCastMode = structBitCastMode;
-            HasNotNullWhenAttribute = hasNotNullWhenAttribute;
-            HasHashCodeCombine = hasHashCodeCombine;
-            SuppressPerformanceWarnings = suppressPerformanceWarnings;
-            PerformanceWarningCases = performanceWarningCases;
-            Cases = cases;
-        }
-
-        public string? Namespace { get; }
-        public string Accessibility { get; }
-        public string Name { get; }
-        public string HintName { get; }
-        public bool IsUnionMode { get; }
-        public bool IsRecord { get; }
-        public PayloadKind PayloadKind { get; }
-        public FloatBitCastMode SingleBitCastMode { get; }
-        public FloatBitCastMode DoubleBitCastMode { get; }
-        public StructBitCastMode StructBitCastMode { get; }
-        public bool HasNotNullWhenAttribute { get; }
-        public bool HasHashCodeCombine { get; }
-        public bool SuppressPerformanceWarnings { get; }
-        public EquatableArray<string> PerformanceWarningCases { get; }
-        public EquatableArray<CaseModel> Cases { get; }
-
         public bool HasPerformanceWarning => !SuppressPerformanceWarnings && PerformanceWarningCases.Count > 0;
 
         public bool HasFloatingPointCase
@@ -108,10 +73,7 @@ namespace ValueUnions.Generator.Model
             {
                 foreach (CaseModel c in Cases)
                 {
-                    if (c.IsFloatingPoint)
-                    {
-                        return true;
-                    }
+                    if (c.IsFloatingPoint) return true;
                 }
 
                 return false;
@@ -124,10 +86,7 @@ namespace ValueUnions.Generator.Model
             {
                 foreach (CaseModel c in Cases)
                 {
-                    if (c.IsReference)
-                    {
-                        return true;
-                    }
+                    if (c.IsReference) return true;
                 }
 
                 return false;
@@ -140,10 +99,7 @@ namespace ValueUnions.Generator.Model
             {
                 foreach (CaseModel c in Cases)
                 {
-                    if (c.IsStructCase)
-                    {
-                        return true;
-                    }
+                    if (c.IsStructCase) return true;
                 }
 
                 return false;
@@ -159,17 +115,11 @@ namespace ValueUnions.Generator.Model
         {
             get
             {
-                if (PayloadKind != PayloadKind.UInt128)
-                {
-                    return false;
-                }
+                if (PayloadKind != PayloadKind.UInt128) return false;
 
                 foreach (CaseModel c in Cases)
                 {
-                    if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize > 8)
-                    {
-                        return true;
-                    }
+                    if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize > 8) return true;
                 }
 
                 return false;
@@ -180,19 +130,14 @@ namespace ValueUnions.Generator.Model
         {
             get
             {
-                if (PayloadKind != PayloadKind.UInt128)
-                {
-                    return false;
-                }
+                if (PayloadKind != PayloadKind.UInt128) return false;
 
                 foreach (CaseModel c in Cases)
                 {
-                    if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize > 8)
+                    if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize > 8 &&
+                        (!c.IsExactBitCastSize || StructBitCastMode != StructBitCastMode.UnsafeBitCast))
                     {
-                        if (!c.IsExactBitCastSize || StructBitCastMode != StructBitCastMode.UnsafeBitCast)
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
 
@@ -214,204 +159,50 @@ namespace ValueUnions.Generator.Model
 
             foreach (CaseModel c in Cases)
             {
-                if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize == byteSize)
-                {
-                    return true;
-                }
+                if (c.Kind == CaseKind.WellKnownStruct && c.ByteSize == byteSize) return true;
             }
 
             return false;
         }
 
-        public bool NeedsSingleUnsafePointerHelper
+        public bool NeedsSingleUnsafePointerHelper =>
+            PayloadKind != PayloadKind.ExplicitStruct &&
+            SingleBitCastMode == FloatBitCastMode.UnsafePointer &&
+            HasCaseKind(CaseKind.Single);
+
+        public bool NeedsDoubleUnsafePointerHelper =>
+            PayloadKind != PayloadKind.ExplicitStruct &&
+            DoubleBitCastMode == FloatBitCastMode.UnsafePointer &&
+            HasCaseKind(CaseKind.Double);
+
+        private bool HasCaseKind(CaseKind kind)
         {
-            get
+            foreach (CaseModel c in Cases)
             {
-                if (PayloadKind == PayloadKind.ExplicitStruct || SingleBitCastMode != FloatBitCastMode.UnsafePointer)
-                {
-                    return false;
-                }
-
-                foreach (CaseModel c in Cases)
-                {
-                    if (c.Kind == CaseKind.Single)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-        }
-
-        public bool NeedsDoubleUnsafePointerHelper
-        {
-            get
-            {
-                if (PayloadKind == PayloadKind.ExplicitStruct || DoubleBitCastMode != FloatBitCastMode.UnsafePointer)
-                {
-                    return false;
-                }
-
-                foreach (CaseModel c in Cases)
-                {
-                    if (c.Kind == CaseKind.Double)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-        }
-
-        public bool Equals(UnionModel? other)
-        {
-            if (other is null)
-            {
-                return false;
+                if (c.Kind == kind) return true;
             }
 
-            if (ReferenceEquals(this, other))
-            {
-                return true;
-            }
-
-            return StringComparer.Ordinal.Equals(Namespace, other.Namespace)
-                && StringComparer.Ordinal.Equals(Accessibility, other.Accessibility)
-                && StringComparer.Ordinal.Equals(Name, other.Name)
-                && StringComparer.Ordinal.Equals(HintName, other.HintName)
-                && IsUnionMode == other.IsUnionMode
-                && IsRecord == other.IsRecord
-                && PayloadKind == other.PayloadKind
-                && SingleBitCastMode == other.SingleBitCastMode
-                && DoubleBitCastMode == other.DoubleBitCastMode
-                && StructBitCastMode == other.StructBitCastMode
-                && HasNotNullWhenAttribute == other.HasNotNullWhenAttribute
-                && HasHashCodeCombine == other.HasHashCodeCombine
-                && SuppressPerformanceWarnings == other.SuppressPerformanceWarnings
-                && PerformanceWarningCases.Equals(other.PerformanceWarningCases)
-                && Cases.Equals(other.Cases);
-        }
-
-        public override bool Equals(object? obj) => Equals(obj as UnionModel);
-
-        public override int GetHashCode()
-        {
-            unchecked
-            {
-                int hash = 17;
-                hash = (hash * 31) + (Namespace is null ? 0 : StringComparer.Ordinal.GetHashCode(Namespace));
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Accessibility);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Name);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(HintName);
-                hash = (hash * 31) + (IsUnionMode ? 1 : 0);
-                hash = (hash * 31) + (IsRecord ? 1 : 0);
-                hash = (hash * 31) + (int)PayloadKind;
-                hash = (hash * 31) + (int)SingleBitCastMode;
-                hash = (hash * 31) + (int)DoubleBitCastMode;
-                hash = (hash * 31) + (int)StructBitCastMode;
-                hash = (hash * 31) + (HasNotNullWhenAttribute ? 1 : 0);
-                hash = (hash * 31) + (HasHashCodeCombine ? 1 : 0);
-                hash = (hash * 31) + (SuppressPerformanceWarnings ? 1 : 0);
-                hash = (hash * 31) + PerformanceWarningCases.GetHashCode();
-                hash = (hash * 31) + Cases.GetHashCode();
-                return hash;
-            }
+            return false;
         }
     }
 
-    internal sealed class CaseModel : IEquatable<CaseModel>
+    internal sealed record  CaseModel(
+        string TypeName,
+        string DisplayName,
+        string TagName,
+        string CaseName,
+        string PayloadFieldName,
+        byte TagValue,
+        CaseKind Kind,
+        CaseKind UnderlyingKind,
+        int ByteSize,
+        bool IsString = false,
+        bool CanHaveImplicitOperator = true)
     {
-        public CaseModel(
-            string typeName,
-            string displayName,
-            string tagName,
-            string caseName,
-            string payloadFieldName,
-            byte tagValue,
-            CaseKind kind,
-            CaseKind underlyingKind,
-            int byteSize,
-            bool isString = false,
-            bool canHaveImplicitOperator = true)
-        {
-            TypeName = typeName;
-            DisplayName = displayName;
-            TagName = tagName;
-            CaseName = caseName;
-            PayloadFieldName = payloadFieldName;
-            TagValue = tagValue;
-            Kind = kind;
-            UnderlyingKind = underlyingKind;
-            ByteSize = byteSize;
-            IsString = isString;
-            CanHaveImplicitOperator = canHaveImplicitOperator;
-        }
-
-        public string TypeName { get; }
-        public string DisplayName { get; }
-        public string TagName { get; }
-        public string CaseName { get; }
-        public string PayloadFieldName { get; }
-        public byte TagValue { get; }
-        public CaseKind Kind { get; }
-        public CaseKind UnderlyingKind { get; }
-        public int ByteSize { get; }
-        public bool IsString { get; }
-        public bool CanHaveImplicitOperator { get; }
-
         public bool IsReference => Kind == CaseKind.Reference;
         public bool IsFloatingPoint => Kind is CaseKind.Single or CaseKind.Double or CaseKind.Half;
         public bool IsStructCase => Kind is CaseKind.WellKnownStruct or CaseKind.CustomUnmanagedStruct;
         public bool UsesEqualityComparer => IsFloatingPoint || IsStructCase;
         public bool IsExactBitCastSize => Kind == CaseKind.WellKnownStruct && ByteSize is 4 or 8 or 16;
-
-        public bool Equals(CaseModel? other)
-        {
-            if (other is null)
-            {
-                return false;
-            }
-
-            if (ReferenceEquals(this, other))
-            {
-                return true;
-            }
-
-            return StringComparer.Ordinal.Equals(TypeName, other.TypeName)
-                && StringComparer.Ordinal.Equals(DisplayName, other.DisplayName)
-                && StringComparer.Ordinal.Equals(TagName, other.TagName)
-                && StringComparer.Ordinal.Equals(CaseName, other.CaseName)
-                && StringComparer.Ordinal.Equals(PayloadFieldName, other.PayloadFieldName)
-                && TagValue == other.TagValue
-                && Kind == other.Kind
-                && UnderlyingKind == other.UnderlyingKind
-                && ByteSize == other.ByteSize
-                && IsString == other.IsString
-                && CanHaveImplicitOperator == other.CanHaveImplicitOperator;
-        }
-
-        public override bool Equals(object? obj) => Equals(obj as CaseModel);
-
-        public override int GetHashCode()
-        {
-            unchecked
-            {
-                int hash = 17;
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeName);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(DisplayName);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TagName);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(CaseName);
-                hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(PayloadFieldName);
-                hash = (hash * 31) + TagValue;
-                hash = (hash * 31) + (int)Kind;
-                hash = (hash * 31) + (int)UnderlyingKind;
-                hash = (hash * 31) + ByteSize;
-                hash = (hash * 31) + (IsString ? 1 : 0);
-                hash = (hash * 31) + (CanHaveImplicitOperator ? 1 : 0);
-                return hash;
-            }
-        }
     }
 }
